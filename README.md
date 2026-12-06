@@ -4,7 +4,7 @@
 
 Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees and ethnic wear alongside western clothes; occasions like office, college, weddings, pujas and festivals; and weather from Delhi summers to smoggy winters.
 
-> Status: 🚧 Early development (Phase 0 / Phase 1)
+> Status: 🚧 Early development (Phase 1: foundation scaffolded; AI tagging next)
 
 ---
 
@@ -84,21 +84,65 @@ Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees 
 
 ---
 
-## 📁 Project structure (planned)
+## 📁 Project structure
 
 ```
 almirah/
-├── backend/        # Django REST API, AI pipeline, Celery workers
-├── frontend/       # React PWA
-├── docs/           # Design notes and decisions
-└── docker-compose.yml
+├── backend/            # Django REST API
+│   ├── almirah/        # Project settings and URLs
+│   └── items/          # Clothing items: model, API, tests
+├── frontend/           # React (Vite) mobile-first web app
+│   └── src/components/ # Upload form, closet grid
+├── docs/               # Design notes and decisions (planned)
+└── docker-compose.yml  # PostgreSQL + pgvector, Redis
 ```
 
 ---
 
 ## 🚀 Getting started
 
-Setup instructions will be added as the backend and frontend are scaffolded.
+### Prerequisites
+- Python 3.11+
+- Node.js 20+
+- Docker Desktop (for PostgreSQL + pgvector and Redis), optional for a first run
+
+### 1. Start the database (optional)
+```bash
+docker compose up -d
+```
+Skip this and leave `POSTGRES_DB` empty in `backend/.env` to use SQLite instead.
+
+### 2. Backend (Django REST API)
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python manage.py migrate
+python manage.py createsuperuser   # optional, for /admin
+python manage.py runserver
+```
+API: http://localhost:8000/api/ · Health check: http://localhost:8000/api/health/ · Admin: http://localhost:8000/admin/
+
+Run tests: `python manage.py test`
+
+### 3. Frontend (React + Vite)
+In a second terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+App: http://localhost:5173 (API calls are proxied to Django on port 8000)
+
+### API endpoints
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/items/?category=top&style=ethnic` | List items, with optional filters |
+| POST | `/api/items/` | Add an item (multipart: `image`, `name`, `category`, `style`, ...) |
+| GET / PATCH / DELETE | `/api/items/{id}/` | View, edit or remove an item |
+| POST | `/api/items/{id}/wore/` | Log that the item was worn today |
 
 ---
 
