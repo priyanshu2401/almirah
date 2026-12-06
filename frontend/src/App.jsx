@@ -1,21 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
-import { CATEGORIES, STYLES, listItems } from "./api.js";
-import UploadItem from "./components/UploadItem.jsx";
+import { listItems } from "./api.js";
+import Doors from "./components/Doors.jsx";
+import FilterBar from "./components/FilterBar.jsx";
 import ClosetGrid from "./components/ClosetGrid.jsx";
+import AddSheet from "./components/AddSheet.jsx";
+import Toast from "./components/Toast.jsx";
+
+const NO_FILTERS = { category: "", style: "" };
 
 export default function App() {
   const [items, setItems] = useState([]);
-  const [filters, setFilters] = useState({ category: "", style: "" });
+  const [filters, setFilters] = useState(NO_FILTERS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const filtered = Boolean(filters.category || filters.style);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
     setError("");
     try {
       setItems(await listItems(filters));
     } catch (e) {
-      setError(`Couldn't reach the API. Is Django running on port 8000? (${e.message})`);
+      setError(
+        `Can't reach the Almirah server. Start Django with "python manage.py runserver" and refresh. (${e.message})`
+      );
     } finally {
       setLoading(false);
     }
@@ -25,49 +35,60 @@ export default function App() {
     refresh();
   }, [refresh]);
 
+  function handleAdded() {
+    setSheetOpen(false);
+    setToast("Added to your almirah");
+    refresh();
+  }
+
+  const count = items.length;
+  const countText = filtered
+    ? `${count} ${count === 1 ? "match" : "matches"}`
+    : `${count} ${count === 1 ? "thing" : "things"} inside`;
+
   return (
-    <div className="app">
-      <header className="header">
-        <h1>Almirah</h1>
-        <p className="tagline">Your wardrobe, sorted.</p>
+    <div className="page">
+      <header className="cabinet-top">
+        <div className="nameplate">
+          <h1>Almirah</h1>
+        </div>
+        {!loading && !error && <p className="count">{countText}</p>}
       </header>
 
-      <UploadItem onCreated={refresh} />
+      <main className="cabinet">
+        <Doors />
+        <div className="interior">
+          <FilterBar filters={filters} onChange={setFilters} />
 
-      <section className="closet">
-        <div className="closet-head">
-          <h2>My closet {items.length > 0 && <span>({items.length})</span>}</h2>
-          <div className="filters">
-            <select
-              value={filters.category}
-              onChange={(e) => setFilters({ ...filters, category: e.target.value })}
-              aria-label="Filter by category"
-            >
-              <option value="">All types</option>
-              {CATEGORIES.map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
-              ))}
-            </select>
-            <select
-              value={filters.style}
-              onChange={(e) => setFilters({ ...filters, style: e.target.value })}
-              aria-label="Filter by style"
-            >
-              <option value="">All styles</option>
-              {STYLES.map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
-              ))}
-            </select>
-          </div>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {loading ? (
+            <p className="muted loading">Opening your almirah…</p>
+          ) : (
+            !error && (
+              <ClosetGrid
+                items={items}
+                filtered={filtered}
+                onChange={refresh}
+                onAdd={() => setSheetOpen(true)}
+                onClearFilters={() => setFilters(NO_FILTERS)}
+                onToast={setToast}
+              />
+            )
+          )}
         </div>
+      </main>
 
-        {error && <p className="error">{error}</p>}
-        {loading ? (
-          <p className="muted">Loading…</p>
-        ) : (
-          <ClosetGrid items={items} onChange={refresh} />
-        )}
-      </section>
+      <button type="button" className="fab" onClick={() => setSheetOpen(true)}>
+        <span aria-hidden="true">+</span> Add clothes
+      </button>
+
+      <AddSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onAdded={handleAdded} />
+      <Toast message={toast} onDone={() => setToast("")} />
     </div>
   );
 }
