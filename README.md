@@ -1,0 +1,107 @@
+# Almirah 👗🤖
+
+**Photograph your clothes once, and get outfit suggestions every morning based on the weather, your plans, and what you haven't worn lately.**
+
+Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees and ethnic wear alongside western clothes; occasions like office, college, weddings, pujas and festivals; and weather from Delhi summers to smoggy winters.
+
+> Status: 🚧 Early development (Phase 0 / Phase 1)
+
+---
+
+## ✨ Features
+
+### MVP
+- **Add clothes** – snap a photo; the background is removed and AI tags the item (type, colour, pattern, fabric, formality, season, ethnic/western).
+- **Digital closet** – browse and filter your wardrobe.
+- **Daily outfit suggestions** – 2–3 outfits based on weather, occasion and recent wear.
+- **Feedback** – like, dislike or "wore this" to improve suggestions.
+- **Occasion mode** – "Wedding on Saturday, what should I wear?"
+
+### Planned
+- Outfit calendar and wear history
+- Wardrobe gap analysis ("a white shirt would unlock 12 new outfits")
+- Packing lists for trips
+- Shopping suggestions that match what you already own
+- Shareable outfit cards for Instagram / WhatsApp
+- Virtual try-on (long term)
+
+---
+
+## 🧠 How the AI works
+
+1. **Item understanding**
+   - Background removal (rembg)
+   - Vision model (AWS Bedrock) returns structured JSON tags
+   - Image embeddings stored in PostgreSQL with pgvector for similarity and matching
+2. **Outfit generation (hybrid)**
+   - Rules filter: weather, occasion formality, recently worn items, required pieces
+   - Scoring: colour harmony, style consistency, personal preference history
+   - LLM picks the best 2–3 combinations and explains why
+3. **Learning from feedback**
+   - Likes, dislikes and worn logs adjust each user's scoring weights
+
+---
+
+## 🛠️ Tech stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | React (mobile-first PWA) |
+| Backend | Django REST Framework |
+| Database | PostgreSQL + pgvector |
+| Image storage | AWS S3 |
+| AI | AWS Bedrock (vision + text), rembg |
+| Weather | Weather API (e.g. OpenWeatherMap) |
+| Background jobs | Celery + Redis |
+| Deployment | Docker on AWS |
+
+---
+
+## 🗂️ Data model (simplified)
+
+- **User** – profile, city, style preferences, comfort notes
+- **Item** – image URLs, tags, embedding, times worn, last worn date
+- **Outfit** – set of items, occasion, weather when suggested
+- **Feedback** – liked / disliked / worn, with date
+- **Event** – upcoming occasions for occasion mode
+
+---
+
+## 🗺️ Roadmap
+
+- [ ] **Phase 0 – Validate (Week 1):** user interviews; manual WhatsApp outfit test with 5 friends
+- [ ] **Phase 1 – Foundation (Weeks 2–3):** project setup, auth, upload → background removal → AI tagging pipeline, closet view
+- [ ] **Phase 2 – Core magic (Weeks 4–5):** weather integration, outfit generation, daily suggestions + feedback
+- [ ] **Phase 3 – Private beta (Weeks 6–8):** 20–30 users, occasion mode, wear history, onboarding fixes
+- [ ] **Phase 4 – Improve & grow (Weeks 9–12):** personalization, gap analysis, packing lists, shareable cards
+- [ ] **Phase 5 – Monetization (Month 4+):** free tier + premium plan
+
+### Key metrics
+- Onboarding completion (% of users adding 15+ items)
+- Suggestion acceptance (% of outfits liked or worn)
+- Weekly active users
+- 4-week retention
+
+---
+
+## 📁 Project structure (planned)
+
+```
+almirah/
+├── backend/        # Django REST API, AI pipeline, Celery workers
+├── frontend/       # React PWA
+├── docs/           # Design notes and decisions
+└── docker-compose.yml
+```
+
+---
+
+## 🚀 Getting started
+
+Setup instructions will be added as the backend and frontend are scaffolded.
+
+---
+
+## 📄 License
+
+TBD
