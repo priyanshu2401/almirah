@@ -38,17 +38,28 @@ export default function App() {
     refresh();
   }, [refresh]);
 
-  function handleAdded(item) {
-    setSheetOpen(false);
-    if (item?.ai_status === "failed") {
-      setToast("Added. Couldn't read the photo, so the tag is blank for now.");
-    } else if (item?.ai_status === "not_clothing") {
-      setToast("Added, but Almirah couldn't spot clothing in that photo.");
-    } else {
-      setToast(item?.name ? `Added ${item.name}` : "Added to your almirah");
-    }
+  function handleAdded(added, { close = true } = {}) {
     refresh();
     setClosetVersion((v) => v + 1);
+    // If the panel stays open (some photos failed), its own message explains what happened.
+    if (!close) return;
+    setSheetOpen(false);
+    const untagged = added.filter((i) => i.ai_status === "failed" || i.ai_status === "not_clothing");
+    if (added.length > 1) {
+      const note = untagged.length
+        ? ` ${untagged.length} couldn't be tagged; tap "Tag with AI" on them to retry.`
+        : "";
+      setToast(`Added ${added.length} pieces to your almirah.${note}`);
+    } else {
+      const item = added[0];
+      if (item?.ai_status === "failed") {
+        setToast("Added. Couldn't read the photo, so the tag is blank for now.");
+      } else if (item?.ai_status === "not_clothing") {
+        setToast("Added, but Almirah couldn't spot clothing in that photo.");
+      } else {
+        setToast(item?.name ? `Added ${item.name}` : "Added to your almirah");
+      }
+    }
   }
 
   function handleClosetChange() {

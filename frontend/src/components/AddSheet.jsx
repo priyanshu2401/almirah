@@ -23,9 +23,18 @@ function Choice({ label, options, value, onSelect }) {
   );
 }
 
+const fileKey = (f) => `${f.name}:${f.size}:${f.lastModified}`;
+
+const STATUS_LABEL = {
+  waiting: "Waiting",
+  adding: "Adding",
+  done: "Added",
+  failed: "Couldn't add",
+};
+
 export default function AddSheet({ open, onClose, onAdded }) {
-  const [image, setImage] = useState(null);
-  const [preview, setPreview] = useState("");
+  // Each photo: { key, file, url, status: waiting | adding | done | failed, error }
+  const [photos, setPhotos] = useState([]);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [style, setStyle] = useState("");
@@ -34,9 +43,14 @@ export default function AddSheet({ open, onClose, onAdded }) {
   const sheetRef = useRef(null);
   const fileRef = useRef(null);
 
+  const single = photos.length === 1;
+  const pending = photos.filter((p) => p.status !== "done");
+  const finished = photos.filter((p) => p.status === "done" || p.status === "failed").length;
+  const failed = photos.filter((p) => p.status === "failed");
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => e.key === "Escape" && !saving && onClose();
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     sheetRef.current?.focus();
@@ -44,44 +58,93 @@ export default function AddSheet({ open, onClose, onAdded }) {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
-  }, [open, onClose]);
+  }, [open, onClose, saving]);
 
-  function pickFile(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImage(file);
-    setPreview(URL.createObjectURL(file));
+  function pickFiles(e) {
+    const chosen = Array.from(e.target.files || []);
+    e.target.value = ""; // allow choosing the same photo again later
+    if (!chosen.length) return;
+    setError("");
+    setPhotos((current) => {
+      const seen = new Set(current.map((p) => p.key));
+      const added = chosen
+        .filter((f) => !seen.has(fileKey(f)))
+        .map((f) => ({ key: fileKey(f), file: f, url: URL.createObjectURL(f), status: "waiting" }));
+      return [...current.filter((p) => p.status !== "done"), ...added];
+    });
+  }
+
+  function removePhoto(key) {
+    setPhotos((current) => {
+      const gone = current.find((p) => p.key === key);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return current.filter((p) => p.key !== key);
+    });
   }
 
   function reset() {
-    setImage(null);
-    setPreview("");
+    photos.forEach((p) => URL.revokeObjectURL(p.url));
+    setPhotos([]);
     setName("");
     setCategory("");
     setStyle("");
     setError("");
-    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  function setStatus(key, status, extra = {}) {
+    setPhotos((current) => current.map((p) => (p.key === key ? { ...p, status, ...extra } : p)));
   }
 
   async function submit(e) {
     e.preventDefault();
-    if (!image) return;
+    const queue = photos.filter((p) => p.status !== "done");
+    if (!queue.length) return;
     setSaving(true);
     setError("");
-    try {
-      const item = await createItem({ image, name, category, style });
+
+    const added = [];
+    let failures = 0;
+    // One at a time: each photo goes through background removal and AI tagging.
+    for (const photo of queue) {
+      setStatus(photo.key, "adding", { error: "" });
+      try {
+        const fields = single ? { name, category, style } : {};
+        const item = await createItem({ image: photo.file, ...fields });
+        added.push(item);
+        setStatus(photo.key, "done");
+      } catch (err) {
+        failures += 1;
+        setStatus(photo.key, "failed", { error: err.message });
+      }
+    }
+    setSaving(false);
+
+    if (failures === 0) {
       reset();
-      onAdded?.(item);
-    } catch (err) {
-      setError(`Couldn't add this item: ${err.message}`);
-    } finally {
-      setSaving(false);
+      onAdded?.(added, { close: true });
+    } else {
+      setError(
+        failures === queue.length
+          ? "None of the photos could be added. Check that the server is running, then try again."
+          : `${failures} of ${queue.length} photos couldn't be added. The rest are in your almirah.`
+      );
+      if (added.length) onAdded?.(added, { close: false });
     }
   }
 
+  const buttonLabel = saving
+    ? photos.length > 1
+      ? `Adding ${Math.min(finished + 1, photos.length)} of ${photos.length}…`
+      : "Cleaning up and reading your photo…"
+    : failed.length && failed.length === pending.length
+      ? `Try ${failed.length === 1 ? "it" : `the ${failed.length}`} again`
+      : pending.length > 1
+        ? `Add ${pending.length} to almirah`
+        : "Add to almirah";
+
   return (
     <div className={`sheet-layer ${open ? "is-open" : ""}`} aria-hidden={!open}>
-      <div className="backdrop" onClick={onClose} />
+      <div className="backdrop" onClick={() => !saving && onClose()} />
       <form
         ref={sheetRef}
         className="sheet"
@@ -94,25 +157,26 @@ export default function AddSheet({ open, onClose, onAdded }) {
       >
         <div className="sheet-head">
           <h2 id="add-title">Add clothes</h2>
-          <button type="button" className="close" onClick={onClose} aria-label="Close">
+          <button type="button" className="close" onClick={onClose} aria-label="Close" disabled={saving}>
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-              <path
-                d="M5 5l10 10M15 5L5 15"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
+              <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
           </button>
         </div>
 
-        <label className={`photo-picker ${preview ? "has-photo" : ""}`}>
-          {preview ? (
-            <>
-              <img src={preview} alt="Your selected clothing" />
-              <span className="retake">Change photo</span>
-            </>
-          ) : (
+        <input
+          ref={fileRef}
+          id="photo-input"
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={pickFiles}
+          className="visually-hidden"
+          disabled={saving}
+        />
+
+        {photos.length === 0 && (
+          <label htmlFor="photo-input" className="photo-picker">
             <span className="picker-hint">
               <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
                 <path
@@ -123,37 +187,106 @@ export default function AddSheet({ open, onClose, onAdded }) {
                   strokeLinejoin="round"
                 />
               </svg>
-              <strong>Take a photo</strong>
-              <span>or choose one from your gallery. Lay the piece flat on a plain surface.</span>
+              <strong>Choose photos</strong>
+              <span>
+                Pick one or several from your gallery, or take a photo. Lay each piece flat on a plain
+                surface.
+              </span>
             </span>
-          )}
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={pickFile}
-            className="visually-hidden"
-          />
-        </label>
+          </label>
+        )}
 
-        <label className="field">
-          <span>Name</span>
-          <input
-            type="text"
-            placeholder="Navy cotton kurta"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
+        {single && (
+          <div className="photo-picker has-photo">
+            <img src={photos[0].url} alt="Your selected clothing" />
+            {!saving && (
+              <span className="single-actions">
+                <label htmlFor="photo-input" className="retake">
+                  Add more photos
+                </label>
+                <button type="button" className="retake" onClick={() => removePhoto(photos[0].key)}>
+                  Remove
+                </button>
+              </span>
+            )}
+          </div>
+        )}
 
-        <Choice label="Type" options={CATEGORIES} value={category} onSelect={setCategory} />
-        <Choice label="Style" options={STYLES} value={style} onSelect={setStyle} />
+        {photos.length > 1 && (
+          <>
+            <ul className="batch" aria-label="Selected photos">
+              {photos.map((p) => (
+                <li key={p.key} className={`batch-photo is-${p.status}`}>
+                  <img src={p.url} alt={p.file.name} />
+                  <span className="batch-status" title={p.error || ""}>
+                    {STATUS_LABEL[p.status]}
+                  </span>
+                  {!saving && p.status !== "done" && (
+                    <button
+                      type="button"
+                      className="batch-remove"
+                      onClick={() => removePhoto(p.key)}
+                      aria-label={`Remove ${p.file.name}`}
+                    >
+                      <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
+                        <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  )}
+                </li>
+              ))}
+              {!saving && (
+                <li>
+                  <label htmlFor="photo-input" className="batch-add">
+                    <span aria-hidden="true">+</span>
+                    Add more
+                  </label>
+                </li>
+              )}
+            </ul>
 
-        <p className="hint">
-          Leave anything blank and Almirah fills it in from the photo: name, type, style, colours
-          and fabric.
-        </p>
+            {saving && (
+              <div
+                className="progress"
+                role="progressbar"
+                aria-label="Adding photos"
+                aria-valuemin={0}
+                aria-valuemax={photos.length}
+                aria-valuenow={finished}
+              >
+                <span style={{ width: `${(finished / photos.length) * 100}%` }} />
+              </div>
+            )}
+
+            <p className="hint">
+              Almirah names and tags each piece from its photo. They're added one at a time, a few
+              seconds each.
+            </p>
+          </>
+        )}
+
+        {single && (
+          <>
+            <label className="field">
+              <span>Name</span>
+              <input
+                type="text"
+                placeholder="Navy cotton kurta"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={saving}
+              />
+            </label>
+
+            <Choice label="Type" options={CATEGORIES} value={category} onSelect={setCategory} />
+            <Choice label="Style" options={STYLES} value={style} onSelect={setStyle} />
+
+            <p className="hint">
+              Leave anything blank and Almirah fills it in from the photo: name, type, style, colours
+              and fabric.
+            </p>
+          </>
+        )}
 
         {error && (
           <p className="error" role="alert">
@@ -161,8 +294,8 @@ export default function AddSheet({ open, onClose, onAdded }) {
           </p>
         )}
 
-        <button type="submit" className="primary block" disabled={!image || saving}>
-          {saving ? "Cleaning up and reading your photo…" : "Add to almirah"}
+        <button type="submit" className="primary block" disabled={!pending.length || saving}>
+          {buttonLabel}
         </button>
       </form>
     </div>
