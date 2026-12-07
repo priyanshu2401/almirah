@@ -98,6 +98,11 @@ def weather_fit(item, climate: Climate) -> float | None:
     if climate.feel == "hot":
         if fabric in HEAVY_FABRICS or seasons == {"winter"}:
             return None
+    elif climate.feel == "warm":
+        if fabric in HEAVY_FABRICS:
+            return None  # no wool sweaters at 28°
+        if seasons == {"winter"}:
+            score -= 0.5
     elif climate.feel in ("mild", "cold"):
         if any(word in kind for word in WARM_ONLY_WORDS):
             return None  # no shorts at 19°

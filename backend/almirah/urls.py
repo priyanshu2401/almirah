@@ -15,6 +15,7 @@ urlpatterns = [
     path("api/", include("accounts.urls")),
     path("api/", include("items.urls")),
     path("api/", include("outfits.urls")),
+    path("api/", include("plans.urls")),
 ]
 
 if settings.DEBUG:

@@ -32,11 +32,11 @@ class Picks(BaseModel):
 
 
 PROMPT = """You are the stylist in Almirah, a wardrobe app used in India.
-Choose the {count} best outfits for today from the options below, best first.
+Choose the {count} best outfits for {when} from the options below, best first.
 Prefer variety between your choices, good colour combinations and clothes suited to the weather and occasion.
 Write each reason for the person wearing it: warm, short and specific, no exclamation marks, no emojis.
 
-Today: {weather}
+Weather: {weather}
 Occasion: {occasion}
 {taste}
 Options:
@@ -116,7 +116,7 @@ def _ask_anthropic(prompt: str) -> str:
 PROVIDERS = {"gemini": _ask_gemini, "anthropic": _ask_anthropic}
 
 
-def choose(shortlist, *, weather, climate, occasion, today, count=3, taste_notes=None):
+def choose(shortlist, *, weather, climate, occasion, today, count=3, taste_notes=None, when="today"):
     """Return a list of (Candidate, reason) for the final outfits."""
     if not shortlist:
         return []
@@ -137,6 +137,7 @@ def choose(shortlist, *, weather, climate, occasion, today, count=3, taste_notes
     )
     prompt = PROMPT.format(
         count=min(count, len(shortlist)),
+        when=when,
         weather=_weather_text(weather, climate),
         occasion=engine.OCCASIONS[occasion]["label"],
         taste=_taste_text(taste_notes),
