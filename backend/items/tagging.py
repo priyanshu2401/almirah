@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 from typing import Literal
 
 from django.conf import settings
@@ -70,6 +71,54 @@ Wardrobes mix western and Indian ethnic wear, so use Indian names where they fit
 Use category "one_piece" for sarees, dresses, jumpsuits and lehenga sets.
 Ignore the background, hangers, people and other objects.
 If the photo does not show clothing, set is_clothing to false and fill the other fields with your best guess."""
+
+
+# ---------- retries ----------
+
+# Busy or rate-limited providers usually recover within seconds.
+TRANSIENT_MARKERS = (
+    "429", "500", "502", "503", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED",
+    "overloaded", "high demand", "rate limit", "timed out", "timeout",
+)
+RETRY_DELAYS = (2, 5)  # seconds before the 2nd and 3rd attempts
+
+
+def is_transient(exc: Exception) -> bool:
+    text = f"{type(exc).__name__} {exc}".lower()
+    return any(marker.lower() in text for marker in TRANSIENT_MARKERS)
+
+
+def call_with_retry(fn, *args, delays=RETRY_DELAYS, sleep=time.sleep):
+    """Call fn(*args), retrying on temporary provider errors (busy, rate limited)."""
+    for attempt in range(len(delays) + 1):
+        try:
+            return fn(*args)
+        except TaggingError:
+            raise
+        except Exception as exc:
+            if attempt == len(delays) or not is_transient(exc):
+                raise
+            logger.info("AI provider busy (%s); retrying in %ss", exc, delays[attempt])
+            sleep(delays[attempt])
+
+
+def inline_schema(model) -> dict:
+    """JSON schema with nested models written out in place (no $defs/$ref),
+    which every provider accepts."""
+    schema = model.model_json_schema()
+    defs = schema.pop("$defs", {})
+
+    def resolve(node):
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if ref and ref.startswith("#/$defs/"):
+                return resolve(defs[ref.split("/")[-1]])
+            return {k: resolve(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [resolve(v) for v in node]
+        return node
+
+    return resolve(schema)
 
 
 # ---------- image preparation ----------
@@ -186,7 +235,7 @@ def tag_image(file_obj) -> ClothingTags:
 
     image, mime = prepare_image(file_obj)
     try:
-        raw = PROVIDERS[provider](image, mime)
+        raw = call_with_retry(PROVIDERS[provider], image, mime)
     except TaggingError:
         raise
     except Exception as exc:  # network errors, auth errors, quota limits...

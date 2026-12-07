@@ -77,6 +77,16 @@ class EngineTests(TestCase):
         names = {p.name for c in self.build() for p in c.pieces}
         self.assertNotIn("Wool sweater", names)
 
+    def test_no_shorts_when_cool(self):
+        make("Tee", "top")
+        make("Black shorts", "bottom", seasons=["summer", "monsoon"])
+        make("Jeans", "bottom", colors=["denim"])
+        mild = {**HOT, "temp": 20, "feels_like": 19, "low": 12}
+        bottoms = {c.pieces[1].name for c in self.build(wx=mild)}
+        self.assertEqual(bottoms, {"Jeans"})
+        bottoms = {c.pieces[1].name for c in self.build(wx=HOT)}
+        self.assertIn("Black shorts", bottoms)
+
     def test_layer_added_when_cold(self):
         make("Tee", "top")
         make("Chinos", "bottom", colors=["khaki"])

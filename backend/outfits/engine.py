@@ -30,6 +30,8 @@ NEUTRAL_WORDS = {
 }
 SOLID_PATTERNS = {"", "solid", "plain"}
 HEAVY_FABRICS = {"wool", "woolen", "fleece", "velvet", "corduroy", "tweed", "cashmere"}
+# Pieces that only make sense when it's warm, whatever their season tags say.
+WARM_ONLY_WORDS = {"shorts", "sleeveless", "tank", "camisole", "flip-flops", "slides"}
 RAIN_SENSITIVE_FABRICS = {"silk", "suede", "velvet"}
 
 MAX_SHORTLIST = 8
@@ -91,15 +93,18 @@ def weather_fit(item, climate: Climate) -> float | None:
     """Score how well an item suits the weather. None means: don't wear it today."""
     seasons = set(item.seasons or [])
     fabric = (item.fabric or "").lower()
+    kind = f"{item.subcategory or ''} {item.name or ''}".lower()
     score = 0.0
     if climate.feel == "hot":
         if fabric in HEAVY_FABRICS or seasons == {"winter"}:
             return None
-    elif climate.feel == "cold":
+    elif climate.feel in ("mild", "cold"):
+        if any(word in kind for word in WARM_ONLY_WORDS):
+            return None  # no shorts at 19°
         if seasons and "winter" not in seasons:
-            score -= 0.4
+            score -= 0.4 if climate.feel == "cold" else 0.3
         if fabric == "linen":
-            score -= 0.3
+            score -= 0.3 if climate.feel == "cold" else 0.1
     if climate.season and climate.season in seasons:
         score += 0.2
     if climate.rainy:

@@ -12,7 +12,7 @@ import string
 from django.conf import settings
 from pydantic import BaseModel, Field, ValidationError
 
-from items.tagging import tagging_enabled
+from items.tagging import call_with_retry, inline_schema, tagging_enabled
 
 from . import engine
 
@@ -74,7 +74,7 @@ def _ask_gemini(prompt: str) -> str:
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
-            response_json_schema=Picks.model_json_schema(),
+            response_json_schema=inline_schema(Picks),
             temperature=0.7,
         ),
     )
@@ -92,7 +92,7 @@ def _ask_anthropic(prompt: str) -> str:
             {
                 "name": "choose_outfits",
                 "description": "Record the chosen outfits and reasons.",
-                "input_schema": Picks.model_json_schema(),
+                "input_schema": inline_schema(Picks),
             }
         ],
         tool_choice={"type": "tool", "name": "choose_outfits"},
@@ -133,7 +133,7 @@ def choose(shortlist, *, weather, climate, occasion, today, count=3):
         options=options,
     )
     try:
-        raw = PROVIDERS[settings.AI_PROVIDER](prompt)
+        raw = call_with_retry(PROVIDERS[settings.AI_PROVIDER], prompt)
         picks = Picks.model_validate_json(raw).picks
     except (ValidationError, Exception) as exc:  # network, quota, bad output
         logger.warning("AI stylist failed, using fallback: %s", exc)

@@ -242,3 +242,52 @@ class CutoutTests(APITestCase):
         import os
 
         self.assertFalse(any(os.path.exists(p) for p in paths))
+
+
+class RetryTests(SimpleTestCase):
+    def flaky(self, failures, error="503 UNAVAILABLE: high demand"):
+        calls = {"n": 0}
+
+        def fn(*args):
+            calls["n"] += 1
+            if calls["n"] <= failures:
+                raise RuntimeError(error)
+            return "ok"
+
+        return fn, calls
+
+    def test_retries_busy_provider(self):
+        fn, calls = self.flaky(2)
+        slept = []
+        self.assertEqual(tagging.call_with_retry(fn, sleep=slept.append), "ok")
+        self.assertEqual(calls["n"], 3)
+        self.assertEqual(slept, [2, 5])
+
+    def test_gives_up_after_three_tries(self):
+        fn, calls = self.flaky(5)
+        with self.assertRaises(RuntimeError):
+            tagging.call_with_retry(fn, sleep=lambda s: None)
+        self.assertEqual(calls["n"], 3)
+
+    def test_no_retry_for_real_errors(self):
+        fn, calls = self.flaky(1, error="400 API key not valid")
+        with self.assertRaises(RuntimeError):
+            tagging.call_with_retry(fn, sleep=lambda s: None)
+        self.assertEqual(calls["n"], 1)
+
+    @override_settings(AI_PROVIDER="gemini", GEMINI_API_KEY="k")
+    def test_tagging_survives_a_busy_moment(self):
+        fn, calls = self.flaky(1)
+        ok = lambda image, mime: json.dumps(KURTA_TAGS) if fn() else None
+        with mock.patch.dict(tagging.PROVIDERS, {"gemini": ok}), mock.patch.object(tagging.time, "sleep"):
+            tags = tagging.tag_image(make_image())
+        self.assertEqual(tags.subcategory, "kurta")
+        self.assertEqual(calls["n"], 2)
+
+    def test_inline_schema_has_no_refs(self):
+        from outfits.stylist import Picks
+
+        text = json.dumps(tagging.inline_schema(Picks))
+        self.assertNotIn("$ref", text)
+        self.assertNotIn("$defs", text)
+        self.assertIn('"reason"', text)
