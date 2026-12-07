@@ -189,6 +189,48 @@ def accessory_style_score(item, base) -> float:
     return 0.3 if item.style == outfit_style else -0.8
 
 
+# ---------- taste (from likes and dislikes) ----------
+
+LIKE_PAIR = 0.4
+DISLIKE_PAIR = -0.5
+
+
+@dataclass
+class Taste:
+    """What the person has told us about past outfits."""
+
+    pairs: dict = field(default_factory=dict)  # frozenset({id, id}) -> score
+    banned: set = field(default_factory=set)  # frozensets of main-piece ids never to suggest again
+
+    @classmethod
+    def from_feedback(cls, rated):
+        """rated: iterable of (feedback, piece_ids, core_ids)."""
+        taste = cls()
+        for feedback, piece_ids, core_ids in rated:
+            weight = LIKE_PAIR if feedback == "like" else DISLIKE_PAIR
+            ids = sorted(piece_ids)
+            for i, a in enumerate(ids):
+                for b in ids[i + 1 :]:
+                    key = frozenset((a, b))
+                    taste.pairs[key] = taste.pairs.get(key, 0.0) + weight
+            if feedback == "dislike":
+                taste.banned.add(frozenset(core_ids))
+        # Don't let one strong opinion swamp everything else.
+        taste.pairs = {k: max(-1.0, min(1.0, v)) for k, v in taste.pairs.items()}
+        return taste
+
+    def affinity(self, pieces) -> float:
+        ids = [p.id for p in pieces]
+        return sum(
+            self.pairs.get(frozenset((a, b)), 0.0)
+            for i, a in enumerate(ids)
+            for b in ids[i + 1 :]
+        )
+
+
+NO_TASTE = Taste()
+
+
 # ---------- candidates ----------
 
 @dataclass
@@ -206,7 +248,7 @@ class Candidate:
         return frozenset(p.id for p in self.pieces if p.category in ("top", "bottom", "one_piece"))
 
 
-def _best_accessory_piece(pool, base_pieces, occ, climate, today, rng):
+def _best_accessory_piece(pool, base_pieces, occ, climate, today, rng, taste=NO_TASTE):
     """Pick the footwear or outerwear that goes best with the base pieces."""
     best, best_score = None, None
     for item in pool:
@@ -215,6 +257,7 @@ def _best_accessory_piece(pool, base_pieces, occ, climate, today, rng):
             continue
         s = (
             wf
+            + taste.affinity(base_pieces + [item]) - taste.affinity(base_pieces)
             + freshness(item, today) * 0.4
             + accessory_style_score(item, base_pieces)
             + colour_score(base_pieces + [item]) * 0.5
@@ -239,7 +282,9 @@ def missing_pieces(items) -> list[str]:
     return missing
 
 
-def build_candidates(items, occasion: str, climate: Climate, today: date, exclude=frozenset()):
+def build_candidates(
+    items, occasion: str, climate: Climate, today: date, exclude=frozenset(), taste: Taste = NO_TASTE
+):
     """Return a ranked, varied shortlist of Candidate outfits."""
     occ = OCCASIONS.get(occasion, OCCASIONS[DEFAULT_OCCASION])
     rng = random.Random(f"{today.isoformat()}:{occasion}")  # varies by day, stable within it
@@ -275,19 +320,21 @@ def build_candidates(items, occasion: str, climate: Climate, today: date, exclud
             s += sum(0.4 for p in base if p.style == occ["prefer"])
         if len(base) == 2:
             s += style_score(base[0], base[1], occ)
+        s += taste.affinity(base)
         return s + rng.uniform(0, 0.15)
 
     bases = [[t, b] for t in tops for b in bottoms] + [[o] for o in one_pieces]
     candidates = []
     for base in bases:
-        if frozenset(p.id for p in base) in exclude:
+        core = frozenset(p.id for p in base)
+        if core in exclude or core in taste.banned:
             continue
         pieces = list(base)
-        shoe = _best_accessory_piece(footwear, base, occ, climate, today, rng)
+        shoe = _best_accessory_piece(footwear, base, occ, climate, today, rng, taste)
         if shoe:
             pieces.append(shoe)
         if want_layer:
-            layer = _best_accessory_piece(outerwear, base, occ, climate, today, rng)
+            layer = _best_accessory_piece(outerwear, base, occ, climate, today, rng, taste)
             if layer:
                 pieces.append(layer)
         candidates.append(Candidate(pieces=pieces, score=score_base(base)))

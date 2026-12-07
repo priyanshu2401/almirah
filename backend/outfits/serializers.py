@@ -13,7 +13,7 @@ class OutfitSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Outfit
-        fields = ["id", "date", "occasion", "items", "reason", "status"]
+        fields = ["id", "date", "occasion", "items", "reason", "status", "feedback"]
 
     def get_items(self, outfit):
         items = sorted(outfit.items.all(), key=lambda i: CATEGORY_ORDER.get(i.category, 9))

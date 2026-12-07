@@ -70,8 +70,8 @@ Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees 
 ## 🗺️ Roadmap
 
 - [ ] **Phase 0 – Validate (Week 1):** user interviews; manual WhatsApp outfit test with 5 friends
-- [x] **Phase 1 – Foundation (Weeks 2–3):** project setup, upload → background removal → AI tagging pipeline, closet view (login still to do)
-- [x] **Phase 2 – Core magic (Weeks 4–5):** weather integration, outfit generation, daily suggestions, "wear this" logging (like/dislike feedback still to do)
+- [x] **Phase 1 – Foundation (Weeks 2–3):** project setup, accounts, upload → background removal → AI tagging pipeline, closet view, editing tags
+- [x] **Phase 2 – Core magic (Weeks 4–5):** weather integration, outfit generation, daily suggestions, "wear this" logging, like/dislike feedback
 - [ ] **Phase 3 – Private beta (Weeks 6–8):** 20–30 users, occasion mode, wear history, onboarding fixes
 - [ ] **Phase 4 – Improve & grow (Weeks 9–12):** personalization, gap analysis, packing lists, shareable cards
 - [ ] **Phase 5 – Monetization (Month 4+):** free tier + premium plan
@@ -90,6 +90,7 @@ Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees 
 almirah/
 ├── backend/            # Django REST API
 │   ├── almirah/        # Project settings and URLs
+│   ├── accounts/       # Sign up, log in, log out
 │   ├── items/          # Clothing items, AI tagging, background removal
 │   └── outfits/        # Weather, outfit engine, AI stylist
 ├── frontend/           # React (Vite) mobile-first web app
@@ -107,13 +108,16 @@ almirah/
 - Node.js 20+
 - Docker Desktop (for PostgreSQL + pgvector and Redis), optional for a first run
 
-### 1. Start the database (optional)
+### Quick start (one command)
 ```bash
-docker compose up -d
+./dev.sh
 ```
-Skip this and leave `POSTGRES_DB` empty in `backend/.env` to use SQLite instead.
+The first run creates the Python environment, installs packages, creates `backend/.env` and sets up the database. Every run applies migrations and starts Django (port 8000) and the React app (port 5173) together. Open http://localhost:5173 and press Ctrl+C to stop both. Add your `GEMINI_API_KEY` to `backend/.env` for AI tagging.
 
-### 2. Backend (Django REST API)
+The app uses SQLite by default, so there's nothing to install. To use PostgreSQL instead, run `docker compose up -d` and set `POSTGRES_DB=almirah` in `backend/.env`.
+
+### Running the parts by hand
+Backend:
 ```bash
 cd backend
 python3 -m venv .venv
@@ -121,29 +125,32 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 python manage.py migrate
-python manage.py createsuperuser   # optional, for /admin
 python manage.py runserver
 ```
-API: http://localhost:8000/api/ · Health check: http://localhost:8000/api/health/ · Admin: http://localhost:8000/admin/
+Health check: http://localhost:8000/api/health/ · Admin: http://localhost:8000/admin/ (create a login with `python manage.py createsuperuser`). Tests: `python manage.py test`
 
-**AI tagging:** get a free Gemini API key at https://aistudio.google.com/apikey and set `GEMINI_API_KEY` in `backend/.env`. Uploaded photos are then tagged automatically (name, type, style, colours, pattern, fabric, formality, seasons). To use Claude instead, set `AI_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`. With no key, uploads still work and you tag items yourself.
-
-**Background removal:** runs on your machine with [rembg](https://github.com/danielgatis/rembg), no key needed. The first upload downloads the model (~176 MB, to `~/.u2net/`), so it takes a minute; after that each photo takes about a second. The original photo is always kept, and each item can switch between cut-out and original. Turn it off with `BG_REMOVAL=False`.
-
-Run tests: `python manage.py test`
-
-### 3. Frontend (React + Vite)
-In a second terminal:
+Frontend, in a second terminal:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-App: http://localhost:5173 (API calls are proxied to Django on port 8000)
+
+**AI tagging:** get a free Gemini API key at https://aistudio.google.com/apikey and set `GEMINI_API_KEY` in `backend/.env`. Uploaded photos are then tagged automatically (name, type, style, colours, pattern, fabric, formality, seasons). To use Claude instead, set `AI_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`. With no key, uploads still work and you tag items yourself.
+
+**Background removal:** runs on your machine with [rembg](https://github.com/danielgatis/rembg), no key needed. The first upload downloads the model (~176 MB, to `~/.u2net/`), so it takes a minute; after that each photo takes about a second. The original photo is always kept, and each item can switch between cut-out and original. Turn it off with `BG_REMOVAL=False`.
+
+### Accounts
+Open the app and choose **Create an account**. Each person sees only their own clothes, outfits and likes. Clothes added before login existed are moved to the first account that signs in. Logins use Django's session cookie with CSRF protection; every API call except `/api/auth/*` and `/api/health/` needs you to be logged in.
+
+> Note: uploaded photos under `/media/` are still served without a login check. That's fine on your own machine; before hosting for real users, serve them privately (for example S3 with signed links).
 
 ### API endpoints
 | Method | Endpoint | Purpose |
 |---|---|---|
+| GET | `/api/auth/me/` | Who's logged in (also sets the CSRF cookie) |
+| POST | `/api/auth/signup/` | `{"email", "password", "name"}`: create an account and log in |
+| POST | `/api/auth/login/` / `/api/auth/logout/` | Log in with `{"email", "password"}` / log out |
 | GET | `/api/items/?category=top&style=ethnic` | List items, with optional filters |
 | POST | `/api/items/` | Add an item (multipart: `image`, `name`, `category`, `style`, ...) |
 | GET / PATCH / DELETE | `/api/items/{id}/` | View, edit or remove an item |

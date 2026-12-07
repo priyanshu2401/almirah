@@ -78,10 +78,8 @@ class ItemViewSet(viewsets.ModelViewSet):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
-        qs = Item.objects.all()
-        user = self.request.user
-        if user.is_authenticated:
-            qs = qs.filter(owner=user)
+        # Only the logged-in person's own clothes; anyone else's give a 404.
+        qs = Item.objects.filter(owner=self.request.user)
         for field in ("category", "style"):
             value = self.request.query_params.get(field)
             if value:
@@ -89,8 +87,7 @@ class ItemViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        user = self.request.user
-        item = serializer.save(owner=user if user.is_authenticated else None)
+        item = serializer.save(owner=self.request.user)
         # Synchronous for now (a few seconds); moves to a Celery task in a later phase.
         run_cutout(item)
         run_tagging(item)

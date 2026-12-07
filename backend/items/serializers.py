@@ -50,6 +50,33 @@ class ItemSerializer(serializers.ModelSerializer):
         data["cutout_image"] = instance.cutout.url if instance.cutout else None
         return data
 
+    SEASONS = ("summer", "monsoon", "winter")
+
+    def validate_name(self, value):
+        return value.strip()
+
+    def validate_subcategory(self, value):
+        return value.strip().lower()
+
+    def validate_pattern(self, value):
+        return value.strip().lower()
+
+    def validate_fabric(self, value):
+        return value.strip().lower()
+
+    def validate_colors(self, value):
+        if not isinstance(value, list) or not all(isinstance(c, str) for c in value):
+            raise serializers.ValidationError("Colours must be a list of names, e.g. [\"navy\", \"white\"].")
+        colors = [c.strip().lower() for c in value if c.strip()]
+        if len(colors) > 5:
+            raise serializers.ValidationError("Up to 5 colours, main colour first.")
+        return list(dict.fromkeys(colors))
+
+    def validate_seasons(self, value):
+        if not isinstance(value, list) or any(s not in self.SEASONS for s in value):
+            raise serializers.ValidationError("Seasons can be summer, monsoon and/or winter.")
+        return [s for s in self.SEASONS if s in value]  # keep a stable order
+
     def validate_formality(self, value):
         if value is not None and not 1 <= value <= 5:
             raise serializers.ValidationError("Formality must be between 1 and 5.")

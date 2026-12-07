@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { getTodayOutfits, showOtherOutfits, wearOutfit } from "../api.js";
+import { getTodayOutfits, rateOutfit, showOtherOutfits, wearOutfit } from "../api.js";
+
+function Thumb({ down }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style={down ? { transform: "rotate(180deg)" } : undefined}>
+      <path
+        d="M7 11v9H4v-9z M7 11l4-7c1.4 0 2.3 1.1 2 2.4L12.5 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 const STORAGE_KEY = "almirah:occasion";
 
@@ -23,13 +37,15 @@ function pieceName(item) {
   return item.name || item.subcategory || item.category;
 }
 
-function Look({ outfit, wornAnother, onWear, busy }) {
+function Look({ outfit, wornAnother, onWear, onRate, busy }) {
   const main = outfit.items.filter((i) => ["top", "bottom", "one_piece"].includes(i.category));
   const extras = outfit.items.filter((i) => !main.includes(i));
   const worn = outfit.status === "worn";
+  const disliked = outfit.feedback === "dislike";
+  const liked = outfit.feedback === "like";
 
   return (
-    <article className={`look ${worn ? "is-worn" : ""}`}>
+    <article className={`look ${worn ? "is-worn" : ""} ${disliked ? "is-disliked" : ""}`}>
       <span className="hook" aria-hidden="true" />
       <div className={`look-pieces ${extras.length ? "" : "no-extras"}`}>
         <div className="look-main">
@@ -47,14 +63,48 @@ function Look({ outfit, wornAnother, onWear, busy }) {
         {worn && <span className="stamp">Wearing today</span>}
       </div>
 
-      <p className="look-reason">{outfit.reason}</p>
+      {disliked ? (
+        <p className="look-reason">
+          Noted. Almirah won't suggest this look again.{" "}
+          <button type="button" className="link" onClick={() => onRate(outfit, "")}>
+            Undo
+          </button>
+        </p>
+      ) : (
+        <p className="look-reason">{outfit.reason}</p>
+      )}
       <p className="look-names">{outfit.items.map(pieceName).join(", ")}</p>
 
-      {!worn && !wornAnother && (
-        <button type="button" className="primary block" onClick={() => onWear(outfit)} disabled={busy}>
-          {busy ? "Logging…" : "Wear this"}
-        </button>
-      )}
+      <div className="look-actions">
+        {!worn && !wornAnother && !disliked && (
+          <button type="button" className="primary" onClick={() => onWear(outfit)} disabled={busy}>
+            {busy ? "Logging…" : "Wear this"}
+          </button>
+        )}
+        {!disliked && (
+          <button
+            type="button"
+            className={`rate ${liked ? "is-on" : ""}`}
+            aria-pressed={liked}
+            aria-label="Like this look"
+            title="Like this look"
+            onClick={() => onRate(outfit, liked ? "" : "like")}
+          >
+            <Thumb />
+          </button>
+        )}
+        {!disliked && !worn && (
+          <button
+            type="button"
+            className="rate"
+            aria-label="Not for me"
+            title="Not for me"
+            onClick={() => onRate(outfit, "dislike")}
+          >
+            <Thumb down />
+          </button>
+        )}
+      </div>
     </article>
   );
 }
@@ -103,6 +153,24 @@ export default function TodayPanel({ refreshKey, onWorn, onToast }) {
       setError(`Couldn't find other outfits: ${e.message}`);
     } finally {
       setSwapping(false);
+    }
+  }
+
+  async function rate(outfit, value) {
+    // Show the change straight away; put it back if the server says no.
+    const update = (feedback) =>
+      setData((d) => ({
+        ...d,
+        outfits: d.outfits.map((o) => (o.id === outfit.id ? { ...o, feedback } : o)),
+      }));
+    const previous = outfit.feedback;
+    update(value);
+    try {
+      await rateOutfit(outfit.id, value);
+      if (value === "like") onToast?.("Liked. Almirah will pair these more often.");
+    } catch (e) {
+      update(previous);
+      onToast?.(`Couldn't save that: ${e.message}`);
     }
   }
 
@@ -171,6 +239,7 @@ export default function TodayPanel({ refreshKey, onWorn, onToast }) {
                   outfit={o}
                   wornAnother={wornOne && o.status !== "worn"}
                   onWear={wear}
+                  onRate={rate}
                   busy={wearingId === o.id}
                 />
               ))}

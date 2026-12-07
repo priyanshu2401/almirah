@@ -12,6 +12,8 @@ from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APITestCase
 
+from almirah.testing import LoggedIn
+
 from items.models import Item
 
 from . import engine, stylist, weather
@@ -31,8 +33,9 @@ def image():
 
 
 def make(name, category, style="western", formality=2, colors=("black",), pattern="solid",
-         fabric="cotton", seasons=(), last_worn=None):
+         fabric="cotton", seasons=(), last_worn=None, owner=None):
     return Item.objects.create(
+        owner=owner,
         image=image(), name=name, category=category, style=style, formality=formality,
         colors=list(colors), pattern=pattern, fabric=fabric, seasons=list(seasons),
         last_worn=last_worn,
@@ -129,6 +132,32 @@ class EngineTests(TestCase):
         self.assertEqual(len(cands), 1)
         self.assertEqual(cands[0].pieces[1].name, "Chinos")
 
+    def test_disliked_combo_is_never_suggested(self):
+        t = make("Tee", "top")
+        j = make("Jeans", "bottom", colors=["denim"])
+        make("Chinos", "bottom", colors=["khaki"])
+        taste = engine.Taste.from_feedback([("dislike", [t.id, j.id], [t.id, j.id])])
+        climate = engine.climate_from(HOT, TODAY)
+        cands = engine.build_candidates(list(Item.objects.all()), "casual", climate, TODAY, taste=taste)
+        self.assertEqual([c.pieces[1].name for c in cands], ["Chinos"])
+
+    def test_liked_pairing_ranks_higher(self):
+        t = make("Tee", "top")
+        make("Jeans", "bottom", colors=["denim"])
+        c = make("Chinos", "bottom", colors=["khaki"])
+        climate = engine.climate_from(HOT, TODAY)
+        liked = engine.Taste.from_feedback([("like", [t.id, c.id], [t.id, c.id])])
+        disliked = engine.Taste.from_feedback([("dislike", [t.id, c.id], [])])
+        items = list(Item.objects.all())
+        top_liked = engine.build_candidates(items, "casual", climate, TODAY, taste=liked)[0]
+        top_disliked = engine.build_candidates(items, "casual", climate, TODAY, taste=disliked)[0]
+        self.assertEqual(top_liked.pieces[1].name, "Chinos")
+        self.assertEqual(top_disliked.pieces[1].name, "Jeans")
+
+    def test_taste_is_capped(self):
+        taste = engine.Taste.from_feedback([("like", [1, 2], [1, 2])] * 10)
+        self.assertEqual(taste.pairs[frozenset((1, 2))], 1.0)
+
     def test_missing_pieces(self):
         make("Tee", "top")
         self.assertEqual(engine.missing_pieces(list(Item.objects.all())), ["a bottom"])
@@ -203,6 +232,19 @@ class StylistTests(TestCase):
         self.assertEqual(chosen[1][0], self.shortlist[0])
         self.assertEqual(len(chosen), 3)  # topped up from the ranking
 
+    def test_prompt_mentions_likes_and_dislikes(self):
+        seen = {}
+
+        def capture(prompt):
+            seen["prompt"] = prompt
+            return json.dumps({"picks": [{"option": "A", "reason": "Yes."}]})
+
+        with mock.patch.dict(stylist.PROVIDERS, {"gemini": capture}):
+            stylist.choose(self.shortlist, weather=HOT, climate=self.climate, occasion="casual",
+                           today=TODAY, taste_notes={"like": ["Tee + Jeans"], "dislike": ["Kurta + Shorts"]})
+        self.assertIn("liked: Tee + Jeans", seen["prompt"])
+        self.assertIn("not for them: Kurta + Shorts", seen["prompt"])
+
     def test_falls_back_on_error(self):
         def boom(prompt):
             raise RuntimeError("quota")
@@ -220,8 +262,12 @@ class StylistTests(TestCase):
 
 
 @override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none")
-class OutfitApiTests(APITestCase):
+class OutfitApiTests(LoggedIn, APITestCase):
+    def make(self, *args, **kwargs):
+        return make(*args, owner=self.user, **kwargs)
+
     def setUp(self):
+        super().setUp()
         cache.clear()
         patcher = mock.patch.object(weather, "_fetch", side_effect=OSError("offline"))
         patcher.start()
@@ -229,13 +275,13 @@ class OutfitApiTests(APITestCase):
 
     def closet(self):
         for i, c in enumerate(["black", "white", "navy"]):
-            make(f"Tee {i}", "top", colors=[c])
-        make("Jeans", "bottom", colors=["denim"])
-        make("Chinos", "bottom", colors=["khaki"])
-        make("Sneakers", "footwear", colors=["white"])
+            self.make(f"Tee {i}", "top", colors=[c])
+        self.make("Jeans", "bottom", colors=["denim"])
+        self.make("Chinos", "bottom", colors=["khaki"])
+        self.make("Sneakers", "footwear", colors=["white"])
 
     def test_needs_more_clothes(self):
-        make("Tee", "top")
+        self.make("Tee", "top")
         data = self.client.get("/api/outfits/today/").json()
         self.assertEqual(data["outfits"], [])
         self.assertEqual(data["message"], "Add a bottom to get outfit ideas.")
@@ -274,6 +320,24 @@ class OutfitApiTests(APITestCase):
         # wearing again the same day doesn't double count
         self.client.post(f"/api/outfits/{outfit['id']}/wear/")
         self.assertEqual(Item.objects.get(id=outfit["items"][0]["id"]).times_worn, 1)
+
+    def test_feedback_endpoint(self):
+        self.closet()
+        outfit = self.client.get("/api/outfits/today/").json()["outfits"][0]
+        url = f"/api/outfits/{outfit['id']}/feedback/"
+        self.assertEqual(self.client.post(url, {"value": "like"}, format="json").json()["feedback"], "like")
+        self.assertEqual(self.client.post(url, {"value": ""}, format="json").json()["feedback"], "")
+        self.assertEqual(self.client.post(url, {"value": "love"}, format="json").status_code, 400)
+
+    def test_disliked_look_not_suggested_again(self):
+        self.closet()
+        first = self.client.get("/api/outfits/today/").json()["outfits"][0]
+        self.client.post(f"/api/outfits/{first['id']}/feedback/", {"value": "dislike"}, format="json")
+        core = lambda o: frozenset(i["id"] for i in o["items"] if i["category"] in ("top", "bottom"))
+        disliked = core(first)
+        for _ in range(3):  # every later round of ideas skips it
+            res = self.client.post("/api/outfits/today/", {"occasion": "casual"}, format="json").json()
+            self.assertNotIn(disliked, {core(o) for o in res["outfits"]})
 
     def test_deleted_item_refreshes_outfits(self):
         self.closet()

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { deleteItem, markWorn, removeBackground, retagItem, setShowOriginal } from "../api.js";
+import { markWorn, removeBackground, retagItem, setShowOriginal } from "../api.js";
 
 const TYPE_NAME = {
   top: "top",
@@ -53,7 +53,7 @@ const AI_PROBLEM = {
   not_clothing: "No clothing found in photo",
 };
 
-function Garment({ item, onChange, onToast }) {
+function Garment({ item, onChange, onEdit, onToast }) {
   const [busy, setBusy] = useState(false);
   const [tagging, setTagging] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -122,13 +122,6 @@ function Garment({ item, onChange, onToast }) {
         ? "Show original"
         : "Show cut-out";
 
-  async function remove() {
-    if (!window.confirm(`Take "${name}" out of your almirah? This can't be undone.`)) return;
-    await deleteItem(item.id);
-    onToast?.(`Removed ${name}`);
-    onChange?.();
-  }
-
   return (
     <li className="garment">
       <div className={`photo ${showingCutout ? "is-cutout" : ""}`}>
@@ -162,13 +155,20 @@ function Garment({ item, onChange, onToast }) {
         <button type="button" className="wear" onClick={wore} disabled={busy || wornToday}>
           {wornToday ? "Worn today" : "Wore it today"}
         </button>
-        <button type="button" className="remove" onClick={remove} aria-label={`Remove ${name}`}>
+        <button
+          type="button"
+          className="remove"
+          onClick={() => onEdit?.(item)}
+          aria-label={`Edit ${name}`}
+          title="Edit tag"
+        >
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
             <path
-              d="M5 5l10 10M15 5L5 15"
+              d="M13.5 3.5l3 3L7 16H4v-3z M11.5 5.5l3 3"
+              fill="none"
               stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
             />
           </svg>
         </button>
@@ -177,7 +177,7 @@ function Garment({ item, onChange, onToast }) {
   );
 }
 
-export default function ClosetGrid({ items, filtered, onChange, onAdd, onClearFilters, onToast }) {
+export default function ClosetGrid({ items, filtered, onChange, onEdit, onAdd, onClearFilters, onToast }) {
   if (items.length === 0) {
     return filtered ? (
       <div className="empty">
@@ -201,7 +201,7 @@ export default function ClosetGrid({ items, filtered, onChange, onAdd, onClearFi
   return (
     <ul className="shelves">
       {items.map((item) => (
-        <Garment key={item.id} item={item} onChange={onChange} onToast={onToast} />
+        <Garment key={item.id} item={item} onChange={onChange} onEdit={onEdit} onToast={onToast} />
       ))}
     </ul>
   );

@@ -28,6 +28,13 @@ class Outfit(models.Model):
     reason = models.TextField(blank=True)
     weather = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.SUGGESTED)
+
+    class Feedback(models.TextChoices):
+        NONE = "", "No feedback"
+        LIKE = "like", "Liked"
+        DISLIKE = "dislike", "Not for me"
+
+    feedback = models.CharField(max_length=10, choices=Feedback.choices, blank=True, default="")
     position = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -424,10 +424,44 @@ input {
   font-size: 0.84rem;
 }
 
-.look .primary.block {
+.look-actions {
+  display: flex;
+  gap: 8px;
   margin-top: auto;
+}
+
+.look-actions .primary {
+  flex: 1;
   padding: 11px;
   font-size: 0.95rem;
+}
+
+.rate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid #c9d4ce;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--steel-deep);
+  cursor: pointer;
+}
+
+.rate:hover {
+  border-color: var(--steel-deep);
+}
+
+.rate.is-on {
+  border-color: var(--rani);
+  background: var(--rani);
+  color: #fff;
+}
+
+.look.is-disliked .look-pieces {
+  opacity: 0.4;
+  filter: grayscale(0.6);
 }
 
 .look.is-worn {
@@ -438,6 +472,69 @@ input {
 .others {
   margin-top: 12px;
   font-size: 0.92rem;
+}
+
+/* ---------- Login: the almirah stays shut until you sign in ---------- */
+
+.cabinet-top {
+  position: relative;
+}
+
+.logout {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  font-size: 0.9rem;
+}
+
+.doors.static {
+  position: absolute;
+  inset: 12px;
+}
+
+.doors.static .door {
+  animation: none;
+}
+
+.auth-cabinet {
+  display: grid;
+  place-items: center;
+  min-height: 72vh;
+  padding: 40px 18px;
+}
+
+.auth-card {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 380px;
+  padding: 26px 22px 22px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 50px -20px rgba(20, 30, 27, 0.7);
+}
+
+.auth-card h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.7rem;
+  color: var(--steel-deep);
+}
+
+.auth-card > .muted {
+  margin: -6px 0 2px;
+  font-size: 0.95rem;
+}
+
+.auth-switch {
+  margin: 0;
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--muted);
 }
 
 /* ---------- Filters ---------- */
@@ -728,8 +825,8 @@ input {
 }
 
 .remove:hover {
-  border-color: var(--rani);
-  color: var(--rani);
+  border-color: var(--steel-deep);
+  color: var(--steel-deep);
 }
 
 /* ---------- Empty states ---------- */
@@ -971,6 +1068,68 @@ input {
 
 .retake:hover {
   background: var(--steel-deep);
+}
+
+/* ---------- Edit tag ---------- */
+
+.edit-preview {
+  display: grid;
+  place-items: center;
+  height: 150px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #f4f6f4 55%, #e2e8e4 100%);
+}
+
+.edit-preview img {
+  max-width: 70%;
+  max-height: 130px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 6px rgba(31, 46, 41, 0.2));
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.field-row .field {
+  min-width: 0;
+}
+
+.field .hint {
+  font-size: 0.8rem;
+}
+
+.edit-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.edit-more .secondary {
+  padding: 10px 16px;
+  font-size: 0.92rem;
+}
+
+.danger-link {
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: var(--rani-deep);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.danger-link:disabled,
+.secondary:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 /* ---------- Several photos at once ---------- */

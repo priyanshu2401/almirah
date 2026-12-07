@@ -38,10 +38,19 @@ Write each reason for the person wearing it: warm, short and specific, no exclam
 
 Today: {weather}
 Occasion: {occasion}
-
+{taste}
 Options:
 {options}
 """
+
+
+def _taste_text(notes) -> str:
+    if not notes or not (notes.get("like") or notes.get("dislike")):
+        return ""
+    lines = ["What they've told you about past outfits (lean towards what they liked):"]
+    lines += [f"- liked: {n}" for n in notes.get("like", [])]
+    lines += [f"- not for them: {n}" for n in notes.get("dislike", [])]
+    return "\n".join(lines) + "\n"
 
 
 def _describe_piece(item, today) -> str:
@@ -107,7 +116,7 @@ def _ask_anthropic(prompt: str) -> str:
 PROVIDERS = {"gemini": _ask_gemini, "anthropic": _ask_anthropic}
 
 
-def choose(shortlist, *, weather, climate, occasion, today, count=3):
+def choose(shortlist, *, weather, climate, occasion, today, count=3, taste_notes=None):
     """Return a list of (Candidate, reason) for the final outfits."""
     if not shortlist:
         return []
@@ -130,6 +139,7 @@ def choose(shortlist, *, weather, climate, occasion, today, count=3):
         count=min(count, len(shortlist)),
         weather=_weather_text(weather, climate),
         occasion=engine.OCCASIONS[occasion]["label"],
+        taste=_taste_text(taste_notes),
         options=options,
     )
     try:

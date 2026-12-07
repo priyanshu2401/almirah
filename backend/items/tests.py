@@ -9,6 +9,8 @@ from django.test import SimpleTestCase, override_settings
 from PIL import Image
 from rest_framework.test import APITestCase
 
+from almirah.testing import LoggedIn
+
 from . import cutout, tagging
 from .models import Item
 
@@ -39,7 +41,7 @@ def fake_provider(payload):
 
 
 @override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none", BG_REMOVAL=False)
-class ItemApiTests(APITestCase):
+class ItemApiTests(LoggedIn, APITestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(TEST_MEDIA, ignore_errors=True)
@@ -65,7 +67,7 @@ class ItemApiTests(APITestCase):
         self.assertEqual(res.json()["count"], 0)
 
     def test_wore_increments(self):
-        item = Item.objects.create(image=make_image(), name="Jeans", category="bottom")
+        item = Item.objects.create(image=make_image(), name="Jeans", category="bottom", owner=self.user)
         res = self.client.post(f"/api/items/{item.id}/wore/")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["times_worn"], 1)
@@ -81,7 +83,7 @@ class ItemApiTests(APITestCase):
 @override_settings(
     MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="gemini", GEMINI_API_KEY="test-key", BG_REMOVAL=False
 )
-class TaggingApiTests(APITestCase):
+class TaggingApiTests(LoggedIn, APITestCase):
     def upload(self, **fields):
         return self.client.post(
             "/api/items/", {"image": make_image(), **fields}, format="multipart"
@@ -165,7 +167,7 @@ def fake_remove(img):
 
 
 @override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none", BG_REMOVAL=True)
-class CutoutTests(APITestCase):
+class CutoutTests(LoggedIn, APITestCase):
     def upload(self):
         return self.client.post(
             "/api/items/", {"image": make_image(size=(400, 600))}, format="multipart"
@@ -291,3 +293,46 @@ class RetryTests(SimpleTestCase):
         self.assertNotIn("$ref", text)
         self.assertNotIn("$defs", text)
         self.assertIn('"reason"', text)
+
+
+@override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none", BG_REMOVAL=False)
+class EditItemTests(LoggedIn, APITestCase):
+    def setUp(self):
+        super().setUp()
+        self.item = Item.objects.create(image=make_image(), name="Shirt", category="top", owner=self.user)
+
+    def patch(self, **fields):
+        return self.client.patch(f"/api/items/{self.item.id}/", fields, format="json")
+
+    def test_edit_all_tag_fields(self):
+        res = self.patch(
+            name="  Navy linen kurta ",
+            category="top",
+            subcategory="Kurta",
+            style="ethnic",
+            colors=["Navy", " white ", "navy", ""],
+            pattern="Solid",
+            fabric="Linen",
+            formality=3,
+            seasons=["winter", "summer"],
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        data = res.json()
+        self.assertEqual(data["name"], "Navy linen kurta")
+        self.assertEqual(data["subcategory"], "kurta")
+        self.assertEqual(data["colors"], ["navy", "white"])
+        self.assertEqual(data["fabric"], "linen")
+        self.assertEqual(data["seasons"], ["summer", "winter"])
+
+    def test_rejects_bad_values(self):
+        self.assertEqual(self.patch(seasons=["spring"]).status_code, 400)
+        self.assertEqual(self.patch(colors="navy").status_code, 400)
+        self.assertEqual(self.patch(colors=["a", "b", "c", "d", "e", "f"]).status_code, 400)
+        self.assertEqual(self.patch(category="hat").status_code, 400)
+        self.assertEqual(self.patch(formality=0).status_code, 400)
+
+    def test_clearing_fields(self):
+        res = self.patch(style="", colors=[], seasons=[], formality=None)
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()["style"], "")
+        self.assertIsNone(res.json()["formality"])

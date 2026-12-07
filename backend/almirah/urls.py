@@ -12,6 +12,7 @@ def health(request):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health),
+    path("api/", include("accounts.urls")),
     path("api/", include("items.urls")),
     path("api/", include("outfits.urls")),
 ]

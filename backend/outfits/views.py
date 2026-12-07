@@ -14,17 +14,11 @@ OCCASION_CHOICES = [{"value": k, "label": v["label"]} for k, v in engine.OCCASIO
 
 
 def _user_items(request):
-    qs = Item.objects.all()
-    if request.user.is_authenticated:
-        qs = qs.filter(owner=request.user)
-    return qs
+    return Item.objects.filter(owner=request.user)
 
 
 def _user_outfits(request):
-    qs = Outfit.objects.all()
-    if request.user.is_authenticated:
-        qs = qs.filter(owner=request.user)
-    return qs
+    return Outfit.objects.filter(owner=request.user)
 
 
 def _occasion(value):
@@ -36,16 +30,47 @@ def _still_complete(outfit):
     return outfit.items.count() == len(outfit.item_ids)
 
 
+MAIN = ("top", "bottom", "one_piece")
+
+
+def _taste(request):
+    """Likes and dislikes on past outfits, for the engine and the stylist."""
+    rated = (
+        _user_outfits(request)
+        .exclude(feedback="")
+        .order_by("-created_at")
+        .prefetch_related("items")[:200]
+    )
+    entries, notes = [], {"like": [], "dislike": []}
+    for outfit in rated:
+        pieces = list(outfit.items.all())
+        if not pieces:
+            continue
+        entries.append(
+            (
+                outfit.feedback,
+                [p.id for p in pieces],
+                [p.id for p in pieces if p.category in MAIN],
+            )
+        )
+        if len(notes[outfit.feedback]) < 5:
+            notes[outfit.feedback].append(" + ".join(p.name or p.subcategory or p.category for p in pieces))
+    return engine.Taste.from_feedback(entries), notes
+
+
 def _generate(request, occasion, today, wx, exclude=frozenset()):
     items = list(_user_items(request))
     climate = engine.climate_from(wx, today)
-    shortlist = engine.build_candidates(items, occasion, climate, today, exclude=exclude)
-    picks = stylist.choose(shortlist, weather=wx, climate=climate, occasion=occasion, today=today)
+    taste, notes = _taste(request)
+    shortlist = engine.build_candidates(items, occasion, climate, today, exclude=exclude, taste=taste)
+    picks = stylist.choose(
+        shortlist, weather=wx, climate=climate, occasion=occasion, today=today, taste_notes=notes
+    )
     created = []
     with transaction.atomic():
         for position, (cand, reason) in enumerate(picks):
             outfit = Outfit.objects.create(
-                owner=request.user if request.user.is_authenticated else None,
+                owner=request.user,
                 date=today,
                 occasion=occasion,
                 combo_key=cand.key,
@@ -115,6 +140,18 @@ def today(request):
         fresh = _generate(request, occasion, today_date, wx)
         message = "That's every combination for today, so here are the first ideas again."
     return _payload(request, occasion, today_date, wx, fresh, message)
+
+
+@api_view(["POST"])
+def feedback(request, pk):
+    """Like or dislike an outfit: {"value": "like" | "dislike" | ""} ("" clears it)."""
+    outfit = get_object_or_404(_user_outfits(request), pk=pk)
+    value = request.data.get("value", "")
+    if value not in Outfit.Feedback.values:
+        return Response({"value": ["Use like, dislike, or an empty string to clear."]}, status=400)
+    outfit.feedback = value
+    outfit.save(update_fields=["feedback"])
+    return Response(OutfitSerializer(outfit, context={"request": request}).data)
 
 
 @api_view(["POST"])
