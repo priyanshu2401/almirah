@@ -1,24 +1,44 @@
+import json
 import shutil
 import tempfile
 from io import BytesIO
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from PIL import Image
 from rest_framework.test import APITestCase
 
+from . import tagging
 from .models import Item
 
 TEST_MEDIA = tempfile.mkdtemp()
 
+KURTA_TAGS = {
+    "is_clothing": True,
+    "name": "Navy cotton kurta",
+    "category": "top",
+    "subcategory": "Kurta",
+    "style": "ethnic",
+    "colors": ["Navy", "white", "gold", "red"],
+    "pattern": "Solid",
+    "fabric": "cotton",
+    "formality": 2,
+    "seasons": ["summer", "monsoon", "summer"],
+}
 
-def make_image(name="shirt.png"):
+
+def make_image(name="shirt.png", size=(20, 20)):
     buf = BytesIO()
-    Image.new("RGB", (20, 20), "navy").save(buf, format="PNG")
+    Image.new("RGB", size, "navy").save(buf, format="PNG")
     return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
 
 
-@override_settings(MEDIA_ROOT=TEST_MEDIA)
+def fake_provider(payload):
+    return lambda image, mime: json.dumps(payload)
+
+
+@override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none")
 class ItemApiTests(APITestCase):
     @classmethod
     def tearDownClass(cls):
@@ -37,6 +57,8 @@ class ItemApiTests(APITestCase):
             format="multipart",
         )
         self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.json()["ai_status"], "off")
+        self.assertTrue(res.json()["image"].startswith("/media/items/"))
         res = self.client.get("/api/items/?style=ethnic")
         self.assertEqual(res.json()["count"], 1)
         res = self.client.get("/api/items/?style=western")
@@ -54,3 +76,77 @@ class ItemApiTests(APITestCase):
             "/api/items/", {"image": make_image(), "formality": 9}, format="multipart"
         )
         self.assertEqual(res.status_code, 400)
+
+
+@override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="gemini", GEMINI_API_KEY="test-key")
+class TaggingApiTests(APITestCase):
+    def upload(self, **fields):
+        return self.client.post(
+            "/api/items/", {"image": make_image(), **fields}, format="multipart"
+        )
+
+    def test_upload_fills_tags(self):
+        with mock.patch.dict(tagging.PROVIDERS, {"gemini": fake_provider(KURTA_TAGS)}):
+            res = self.upload()
+        self.assertEqual(res.status_code, 201, res.content)
+        data = res.json()
+        self.assertEqual(data["ai_status"], "done")
+        self.assertEqual(data["name"], "Navy cotton kurta")
+        self.assertEqual(data["subcategory"], "kurta")
+        self.assertEqual(data["style"], "ethnic")
+        self.assertEqual(data["colors"], ["navy", "white", "gold"])  # max 3, lowercase
+        self.assertEqual(data["seasons"], ["summer", "monsoon"])  # de-duplicated
+        self.assertEqual(data["formality"], 2)
+
+    def test_user_choices_win(self):
+        with mock.patch.dict(tagging.PROVIDERS, {"gemini": fake_provider(KURTA_TAGS)}):
+            res = self.upload(name="Diwali kurta", style="fusion")
+        data = res.json()
+        self.assertEqual(data["name"], "Diwali kurta")
+        self.assertEqual(data["style"], "fusion")
+        self.assertEqual(data["category"], "top")
+
+    def test_retag_overwrite(self):
+        with mock.patch.dict(tagging.PROVIDERS, {"gemini": fake_provider(KURTA_TAGS)}):
+            item_id = self.upload(style="fusion").json()["id"]
+            res = self.client.post(f"/api/items/{item_id}/retag/", {"overwrite": True}, format="json")
+        self.assertEqual(res.json()["style"], "ethnic")
+
+    def test_failure_keeps_item(self):
+        def boom(image, mime):
+            raise RuntimeError("quota exceeded")
+
+        with mock.patch.dict(tagging.PROVIDERS, {"gemini": boom}):
+            res = self.upload(name="Mystery top")
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.json()["ai_status"], "failed")
+        self.assertIn("quota exceeded", res.json()["ai_error"])
+        self.assertEqual(Item.objects.count(), 1)
+
+    def test_bad_json_is_failure(self):
+        with mock.patch.dict(tagging.PROVIDERS, {"gemini": lambda i, m: '{"oops": 1}'}):
+            res = self.upload()
+        self.assertEqual(res.json()["ai_status"], "failed")
+
+    def test_not_clothing(self):
+        payload = {**KURTA_TAGS, "is_clothing": False}
+        with mock.patch.dict(tagging.PROVIDERS, {"gemini": fake_provider(payload)}):
+            res = self.upload()
+        self.assertEqual(res.json()["ai_status"], "not_clothing")
+        self.assertEqual(res.json()["name"], "")
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_no_key_means_off(self):
+        res = self.upload()
+        self.assertEqual(res.json()["ai_status"], "off")
+
+
+class PrepareImageTests(SimpleTestCase):
+    def test_resizes_large_photos(self):
+        data, mime = tagging.prepare_image(make_image(size=(4000, 3000)))
+        self.assertEqual(mime, "image/jpeg")
+        self.assertEqual(max(Image.open(BytesIO(data)).size), tagging.MAX_SIDE)
+
+    def test_rejects_non_images(self):
+        with self.assertRaises(tagging.TaggingError):
+            tagging.prepare_image(BytesIO(b"not an image"))

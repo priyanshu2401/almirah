@@ -18,6 +18,12 @@ class Item(models.Model):
         ETHNIC = "ethnic", "Ethnic"
         FUSION = "fusion", "Fusion"
 
+    class AiStatus(models.TextChoices):
+        OFF = "off", "AI tagging switched off"
+        DONE = "done", "Tagged by AI"
+        NOT_CLOTHING = "not_clothing", "AI didn't find clothing in the photo"
+        FAILED = "failed", "AI tagging failed"
+
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -38,6 +44,8 @@ class Item(models.Model):
     formality = models.PositiveSmallIntegerField(null=True, blank=True)  # 1 casual - 5 formal
     seasons = models.JSONField(default=list, blank=True)  # ["summer", "monsoon", "winter"]
     tags = models.JSONField(default=dict, blank=True)  # raw AI output for reference
+    ai_status = models.CharField(max_length=20, choices=AiStatus.choices, default=AiStatus.OFF)
+    ai_error = models.CharField(max_length=300, blank=True)
 
     # Wear tracking
     times_worn = models.PositiveIntegerField(default=0)
