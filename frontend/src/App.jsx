@@ -5,6 +5,7 @@ import FilterBar from "./components/FilterBar.jsx";
 import ClosetGrid from "./components/ClosetGrid.jsx";
 import AddSheet from "./components/AddSheet.jsx";
 import Toast from "./components/Toast.jsx";
+import TodayPanel from "./components/TodayPanel.jsx";
 
 const NO_FILTERS = { category: "", style: "" };
 
@@ -15,6 +16,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [toast, setToast] = useState("");
+  // Bumped when clothes are added or removed, so today's outfits can catch up.
+  const [closetVersion, setClosetVersion] = useState(0);
 
   const filtered = Boolean(filters.category || filters.style);
 
@@ -45,6 +48,12 @@ export default function App() {
       setToast(item?.name ? `Added ${item.name}` : "Added to your almirah");
     }
     refresh();
+    setClosetVersion((v) => v + 1);
+  }
+
+  function handleClosetChange() {
+    refresh();
+    setClosetVersion((v) => v + 1);
   }
 
   const count = items.length;
@@ -64,6 +73,11 @@ export default function App() {
       <main className="cabinet">
         <Doors />
         <div className="interior">
+          {!error && (
+            <TodayPanel refreshKey={closetVersion} onWorn={refresh} onToast={setToast} />
+          )}
+
+          <h2 className="section-title">In your almirah</h2>
           <FilterBar filters={filters} onChange={setFilters} />
 
           {error && (
@@ -79,7 +93,7 @@ export default function App() {
               <ClosetGrid
                 items={items}
                 filtered={filtered}
-                onChange={refresh}
+                onChange={handleClosetChange}
                 onAdd={() => setSheetOpen(true)}
                 onClearFilters={() => setFilters(NO_FILTERS)}
                 onToast={setToast}

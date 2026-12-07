@@ -4,7 +4,7 @@
 
 Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees and ethnic wear alongside western clothes; occasions like office, college, weddings, pujas and festivals; and weather from Delhi summers to smoggy winters.
 
-> Status: 🚧 Early development (Phase 1 done: closet, AI tagging, background removal; outfit suggestions next)
+> Status: 🚧 Early development (closet, AI tagging, background removal and daily outfit suggestions working)
 
 ---
 
@@ -70,8 +70,8 @@ Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees 
 ## 🗺️ Roadmap
 
 - [ ] **Phase 0 – Validate (Week 1):** user interviews; manual WhatsApp outfit test with 5 friends
-- [ ] **Phase 1 – Foundation (Weeks 2–3):** project setup, auth, upload → background removal → AI tagging pipeline, closet view
-- [ ] **Phase 2 – Core magic (Weeks 4–5):** weather integration, outfit generation, daily suggestions + feedback
+- [x] **Phase 1 – Foundation (Weeks 2–3):** project setup, upload → background removal → AI tagging pipeline, closet view (login still to do)
+- [x] **Phase 2 – Core magic (Weeks 4–5):** weather integration, outfit generation, daily suggestions, "wear this" logging (like/dislike feedback still to do)
 - [ ] **Phase 3 – Private beta (Weeks 6–8):** 20–30 users, occasion mode, wear history, onboarding fixes
 - [ ] **Phase 4 – Improve & grow (Weeks 9–12):** personalization, gap analysis, packing lists, shareable cards
 - [ ] **Phase 5 – Monetization (Month 4+):** free tier + premium plan
@@ -90,9 +90,10 @@ Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees 
 almirah/
 ├── backend/            # Django REST API
 │   ├── almirah/        # Project settings and URLs
-│   └── items/          # Clothing items: model, API, tests
+│   ├── items/          # Clothing items, AI tagging, background removal
+│   └── outfits/        # Weather, outfit engine, AI stylist
 ├── frontend/           # React (Vite) mobile-first web app
-│   └── src/components/ # Upload form, closet grid
+│   └── src/components/ # Today panel, closet shelves, add sheet
 ├── docs/               # Design notes and decisions (planned)
 └── docker-compose.yml  # PostgreSQL + pgvector, Redis
 ```
@@ -150,6 +151,11 @@ App: http://localhost:5173 (API calls are proxied to Django on port 8000)
 | POST | `/api/items/{id}/retag/` | Run AI tagging again (`{"overwrite": true}` replaces your own values) |
 | POST | `/api/items/{id}/remove-background/` | Make (or remake) the cut-out photo |
 | PATCH | `/api/items/{id}/` with `{"show_original": true}` | Show the original photo instead of the cut-out |
+| GET | `/api/outfits/today/?occasion=casual` | Today's outfits for an occasion (`casual`, `office`, `evening`, `festive`) with the weather |
+| POST | `/api/outfits/today/` with `{"occasion": "casual"}` | Swap for different outfit ideas |
+| POST | `/api/outfits/{id}/wear/` | Wear an outfit: logs every piece as worn today |
+
+**Outfit suggestions:** the engine (`backend/outfits/engine.py`) builds combinations with rules (top + bottom or a one-piece, plus footwear, plus a layer when it's cold), filters by weather and occasion, and scores colour harmony, patterns, style match and how recently each piece was worn. The AI provider then picks the best three and writes the reasons; without a key, the engine picks and writes plain reasons itself. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no key); set `WEATHER_CITY`, `WEATHER_LAT` and `WEATHER_LON` for another city.
 
 ---
 

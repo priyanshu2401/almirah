@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "corsheaders",
     # Local
     "items",
+    "outfits",
 ]
 
 MIDDLEWARE = [
@@ -123,3 +124,8 @@ ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
 # Background removal (see items/cutout.py). Runs locally with rembg.
 BG_REMOVAL = os.getenv("BG_REMOVAL", "True").lower() == "true"
 BG_MODEL = os.getenv("BG_MODEL", "u2net")
+
+# Weather for outfit suggestions (Open-Meteo, no key needed). Defaults to Gurugram.
+WEATHER_CITY = os.getenv("WEATHER_CITY", "Gurugram")
+WEATHER_LAT = float(os.getenv("WEATHER_LAT", "28.4595"))
+WEATHER_LON = float(os.getenv("WEATHER_LON", "77.0266"))

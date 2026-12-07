@@ -269,6 +269,177 @@ input {
   }
 }
 
+/* ---------- Today's outfits: looks hanging from a rail ---------- */
+
+.today {
+  margin: 0 -14px 26px;
+  padding: 2px 14px 22px;
+  border-bottom: 2px solid #dde4df;
+}
+
+.today-head h2,
+.section-title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.45rem;
+  line-height: 1.2;
+  color: var(--steel-deep);
+}
+
+.section-title {
+  margin-bottom: 12px;
+  font-size: 1.2rem;
+}
+
+.weather-line {
+  min-height: 1.5em;
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.occasions {
+  margin-bottom: 18px;
+}
+
+.today-status {
+  margin: 18px 0 6px;
+  max-width: 48ch;
+}
+
+.rail {
+  position: relative;
+  margin: 0 -14px;
+  padding-top: 10px;
+}
+
+/* the steel hanging rod */
+.rail::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #c3d0ca, var(--steel-light) 55%, #7f958d);
+  box-shadow: 0 2px 3px rgba(31, 46, 41, 0.3);
+}
+
+.looks {
+  display: flex;
+  gap: 14px;
+  padding: 14px 14px 6px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.looks::-webkit-scrollbar {
+  display: none;
+}
+
+.look {
+  position: relative;
+  flex: 0 0 min(76vw, 270px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 16px;
+  border: 1px solid #dde4df;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 20px -14px rgba(31, 46, 41, 0.6);
+  scroll-snap-align: start;
+}
+
+/* brass hook from the rail to the card */
+.hook {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  width: 14px;
+  height: 22px;
+  margin-left: -7px;
+  border: 3px solid var(--brass);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+}
+
+.look-pieces {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px;
+  min-height: 200px;
+  padding: 10px;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 35%, #ffffff 0%, #f4f6f4 60%, #e6ebe8 100%);
+}
+
+.look-pieces.no-extras {
+  grid-template-columns: 1fr;
+}
+
+.look-main,
+.look-extras {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.look-pieces img {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 6px rgba(31, 46, 41, 0.2));
+}
+
+.look-main img {
+  max-height: 112px;
+}
+
+.look-extras img {
+  max-height: 64px;
+}
+
+.look .stamp {
+  top: 8px;
+  right: 8px;
+}
+
+.look-reason {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.look-names {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.look .primary.block {
+  margin-top: auto;
+  padding: 11px;
+  font-size: 0.95rem;
+}
+
+.look.is-worn {
+  border-color: var(--rani);
+  box-shadow: 0 0 0 2px rgba(194, 24, 91, 0.15), 0 10px 20px -14px rgba(31, 46, 41, 0.6);
+}
+
+.others {
+  margin-top: 12px;
+  font-size: 0.92rem;
+}
+
 /* ---------- Filters ---------- */
 
 .filter-bar {
@@ -888,6 +1059,39 @@ input {
   .filter-bar {
     margin: 0 -26px 28px;
     padding: 0 26px 18px;
+  }
+
+  .today {
+    margin: 0 -26px 30px;
+    padding: 2px 26px 26px;
+  }
+
+  .today-head h2 {
+    font-size: 1.7rem;
+  }
+
+  .rail {
+    margin: 0;
+  }
+
+  .looks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    padding: 14px 4px 6px;
+    overflow: visible;
+  }
+
+  .look-pieces {
+    min-height: 280px;
+  }
+
+  .look-main img {
+    max-height: 150px;
+  }
+
+  .look-extras img {
+    max-height: 90px;
   }
 
   .chip-row {

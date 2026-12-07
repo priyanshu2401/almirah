@@ -13,6 +13,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health),
     path("api/", include("items.urls")),
+    path("api/", include("outfits.urls")),
 ]
 
 if settings.DEBUG:

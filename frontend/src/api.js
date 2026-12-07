@@ -57,6 +57,25 @@ export async function markWorn(id) {
   return handle(await fetch(`${BASE}/items/${id}/wore/`, { method: "POST" }));
 }
 
+export async function getTodayOutfits(occasion) {
+  const params = new URLSearchParams({ occasion });
+  return handle(await fetch(`${BASE}/outfits/today/?${params}`));
+}
+
+export async function showOtherOutfits(occasion) {
+  return handle(
+    await fetch(`${BASE}/outfits/today/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ occasion }),
+    })
+  );
+}
+
+export async function wearOutfit(id) {
+  return handle(await fetch(`${BASE}/outfits/${id}/wear/`, { method: "POST" }));
+}
+
 export const CATEGORIES = [
   ["top", "Top"],
   ["bottom", "Bottom"],
