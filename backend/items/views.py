@@ -4,9 +4,36 @@ from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
-from . import tagging
+import os
+
+from django.core.files.base import ContentFile
+
+from . import cutout, tagging
 from .models import Item
 from .serializers import ItemSerializer
+
+
+def run_cutout(item):
+    """Remove the photo's background. Never raises: the outcome is stored on the item."""
+    if not cutout.cutout_enabled():
+        item.bg_status = Item.BgStatus.OFF
+        item.save(update_fields=["bg_status", "updated_at"])
+        return
+
+    try:
+        with item.image.open("rb") as f:
+            data = cutout.cut_out(f)
+    except cutout.CutoutError:
+        item.bg_status = Item.BgStatus.FAILED
+        item.save(update_fields=["bg_status", "updated_at"])
+        return
+
+    if item.cutout:
+        item.cutout.delete(save=False)  # replace an older cut-out
+    stem = os.path.splitext(os.path.basename(item.image.name))[0]
+    item.cutout.save(f"{stem}.webp", ContentFile(data), save=False)
+    item.bg_status = Item.BgStatus.DONE
+    item.save(update_fields=["cutout", "bg_status", "updated_at"])
 
 
 def run_tagging(item, *, overwrite=False):
@@ -17,8 +44,10 @@ def run_tagging(item, *, overwrite=False):
         item.save(update_fields=["ai_status", "ai_error", "updated_at"])
         return
 
+    # The cut-out gives the model a clean view of the garment, without the bed or room.
+    source = item.cutout or item.image
     try:
-        with item.image.open("rb") as f:
+        with source.open("rb") as f:
             tags = tagging.tag_image(f)
     except tagging.TaggingError as exc:
         item.ai_status = Item.AiStatus.FAILED
@@ -63,7 +92,23 @@ class ItemViewSet(viewsets.ModelViewSet):
         user = self.request.user
         item = serializer.save(owner=user if user.is_authenticated else None)
         # Synchronous for now (a few seconds); moves to a Celery task in a later phase.
+        run_cutout(item)
         run_tagging(item)
+
+    def perform_destroy(self, instance):
+        # Remove the photo files along with the database row.
+        for field in (instance.image, instance.cutout):
+            if field:
+                field.delete(save=False)
+        instance.delete()
+
+    @action(detail=True, methods=["post"], url_path="remove-background")
+    def remove_background(self, request, pk=None):
+        """Run background removal again (for items added before it was switched on)."""
+        item = self.get_object()
+        run_cutout(item)
+        item.refresh_from_db()
+        return Response(self.get_serializer(item).data)
 
     @action(detail=True, methods=["post"])
     def retag(self, request, pk=None):

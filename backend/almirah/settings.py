@@ -119,3 +119,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+
+# Background removal (see items/cutout.py). Runs locally with rembg.
+BG_REMOVAL = os.getenv("BG_REMOVAL", "True").lower() == "true"
+BG_MODEL = os.getenv("BG_MODEL", "u2net")

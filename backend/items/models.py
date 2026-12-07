@@ -24,6 +24,11 @@ class Item(models.Model):
         NOT_CLOTHING = "not_clothing", "AI didn't find clothing in the photo"
         FAILED = "failed", "AI tagging failed"
 
+    class BgStatus(models.TextChoices):
+        OFF = "off", "Background removal switched off"
+        DONE = "done", "Background removed"
+        FAILED = "failed", "Background removal failed"
+
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -31,7 +36,10 @@ class Item(models.Model):
         null=True,  # becomes required once authentication is added
         blank=True,
     )
-    image = models.ImageField(upload_to="items/")
+    image = models.ImageField(upload_to="items/")  # the original photo, never modified
+    cutout = models.ImageField(upload_to="items/cutouts/", blank=True)  # garment on transparent bg
+    show_original = models.BooleanField(default=False)  # user prefers the original photo
+    bg_status = models.CharField(max_length=10, choices=BgStatus.choices, default=BgStatus.OFF)
     name = models.CharField(max_length=120, blank=True)
 
     # Filled in by the AI tagging pipeline (next step); editable by the user.
@@ -56,6 +64,13 @@ class Item(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+    @property
+    def display_image(self):
+        """The photo to show: the cut-out unless the user chose the original."""
+        if self.cutout and not self.show_original:
+            return self.cutout
+        return self.image
 
     def __str__(self):
         return self.name or f"{self.get_category_display() or 'Item'} #{self.pk}"

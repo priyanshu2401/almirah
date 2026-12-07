@@ -35,9 +35,15 @@ export default function App() {
     refresh();
   }, [refresh]);
 
-  function handleAdded() {
+  function handleAdded(item) {
     setSheetOpen(false);
-    setToast("Added to your almirah");
+    if (item?.ai_status === "failed") {
+      setToast("Added. Couldn't read the photo, so the tag is blank for now.");
+    } else if (item?.ai_status === "not_clothing") {
+      setToast("Added, but Almirah couldn't spot clothing in that photo.");
+    } else {
+      setToast(item?.name ? `Added ${item.name}` : "Added to your almirah");
+    }
     refresh();
   }
 

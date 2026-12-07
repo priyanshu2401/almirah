@@ -4,7 +4,7 @@
 
 Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees and ethnic wear alongside western clothes; occasions like office, college, weddings, pujas and festivals; and weather from Delhi summers to smoggy winters.
 
-> Status: 🚧 Early development (Phase 1: foundation scaffolded; AI tagging next)
+> Status: 🚧 Early development (Phase 1 done: closet, AI tagging, background removal; outfit suggestions next)
 
 ---
 
@@ -31,7 +31,7 @@ Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees 
 
 1. **Item understanding**
    - Background removal (rembg)
-   - Vision model (AWS Bedrock) returns structured JSON tags
+   - Vision model (Gemini by default, Claude optional) returns structured JSON tags
    - Image embeddings stored in PostgreSQL with pgvector for similarity and matching
 2. **Outfit generation (hybrid)**
    - Rules filter: weather, occasion formality, recently worn items, required pieces
@@ -50,7 +50,7 @@ Almirah is an AI-powered wardrobe stylist built for Indian life: kurtas, sarees 
 | Backend | Django REST Framework |
 | Database | PostgreSQL + pgvector |
 | Image storage | AWS S3 |
-| AI | AWS Bedrock (vision + text), rembg |
+| AI | Google Gemini (default) or Anthropic Claude, rembg |
 | Weather | Weather API (e.g. OpenWeatherMap) |
 | Background jobs | Celery + Redis |
 | Deployment | Docker on AWS |
@@ -125,6 +125,10 @@ python manage.py runserver
 ```
 API: http://localhost:8000/api/ · Health check: http://localhost:8000/api/health/ · Admin: http://localhost:8000/admin/
 
+**AI tagging:** get a free Gemini API key at https://aistudio.google.com/apikey and set `GEMINI_API_KEY` in `backend/.env`. Uploaded photos are then tagged automatically (name, type, style, colours, pattern, fabric, formality, seasons). To use Claude instead, set `AI_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`. With no key, uploads still work and you tag items yourself.
+
+**Background removal:** runs on your machine with [rembg](https://github.com/danielgatis/rembg), no key needed. The first upload downloads the model (~176 MB, to `~/.u2net/`), so it takes a minute; after that each photo takes about a second. The original photo is always kept, and each item can switch between cut-out and original. Turn it off with `BG_REMOVAL=False`.
+
 Run tests: `python manage.py test`
 
 ### 3. Frontend (React + Vite)
@@ -143,6 +147,9 @@ App: http://localhost:5173 (API calls are proxied to Django on port 8000)
 | POST | `/api/items/` | Add an item (multipart: `image`, `name`, `category`, `style`, ...) |
 | GET / PATCH / DELETE | `/api/items/{id}/` | View, edit or remove an item |
 | POST | `/api/items/{id}/wore/` | Log that the item was worn today |
+| POST | `/api/items/{id}/retag/` | Run AI tagging again (`{"overwrite": true}` replaces your own values) |
+| POST | `/api/items/{id}/remove-background/` | Make (or remake) the cut-out photo |
+| PATCH | `/api/items/{id}/` with `{"show_original": true}` | Show the original photo instead of the cut-out |
 
 ---
 

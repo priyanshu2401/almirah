@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, override_settings
 from PIL import Image
 from rest_framework.test import APITestCase
 
-from . import tagging
+from . import cutout, tagging
 from .models import Item
 
 TEST_MEDIA = tempfile.mkdtemp()
@@ -38,7 +38,7 @@ def fake_provider(payload):
     return lambda image, mime: json.dumps(payload)
 
 
-@override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none")
+@override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none", BG_REMOVAL=False)
 class ItemApiTests(APITestCase):
     @classmethod
     def tearDownClass(cls):
@@ -78,7 +78,9 @@ class ItemApiTests(APITestCase):
         self.assertEqual(res.status_code, 400)
 
 
-@override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="gemini", GEMINI_API_KEY="test-key")
+@override_settings(
+    MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="gemini", GEMINI_API_KEY="test-key", BG_REMOVAL=False
+)
 class TaggingApiTests(APITestCase):
     def upload(self, **fields):
         return self.client.post(
@@ -150,3 +152,93 @@ class PrepareImageTests(SimpleTestCase):
     def test_rejects_non_images(self):
         with self.assertRaises(tagging.TaggingError):
             tagging.prepare_image(BytesIO(b"not an image"))
+
+
+def fake_remove(img):
+    """Stand-in for the rembg model: keeps a centred rectangle, clears the rest."""
+    out = img.convert("RGBA")
+    w, h = out.size
+    mask = Image.new("L", out.size, 0)
+    mask.paste(255, (w // 4, h // 4, 3 * w // 4, 3 * h // 4))
+    out.putalpha(mask)
+    return out
+
+
+@override_settings(MEDIA_ROOT=TEST_MEDIA, AI_PROVIDER="none", BG_REMOVAL=True)
+class CutoutTests(APITestCase):
+    def upload(self):
+        return self.client.post(
+            "/api/items/", {"image": make_image(size=(400, 600))}, format="multipart"
+        )
+
+    def test_upload_makes_cropped_transparent_cutout(self):
+        with mock.patch.object(cutout, "_remove", fake_remove):
+            data = self.upload().json()
+        self.assertEqual(data["bg_status"], "done")
+        self.assertTrue(data["image"].endswith(".webp"))  # display = cut-out
+        self.assertTrue(data["original_image"].endswith(".png"))
+        item = Item.objects.get()
+        with item.cutout.open("rb") as f:
+            img = Image.open(f)
+            img.load()
+        self.assertEqual(img.mode, "RGBA")
+        # cropped to the 200x300 garment plus 4% padding
+        self.assertEqual(img.size, (216, 324))
+
+    def test_show_original_switch(self):
+        with mock.patch.object(cutout, "_remove", fake_remove):
+            item_id = self.upload().json()["id"]
+        res = self.client.patch(f"/api/items/{item_id}/", {"show_original": True}, format="json")
+        self.assertTrue(res.json()["image"].endswith(".png"))
+
+    def test_empty_mask_is_failure(self):
+        def nothing(img):
+            out = img.convert("RGBA")
+            out.putalpha(0)
+            return out
+
+        with mock.patch.object(cutout, "_remove", nothing):
+            data = self.upload().json()
+        self.assertEqual(data["bg_status"], "failed")
+        self.assertTrue(data["image"].endswith(".png"))  # falls back to the original
+        self.assertIsNone(data["cutout_image"])
+
+    def test_model_crash_keeps_item(self):
+        def crash(img):
+            raise RuntimeError("model file missing")
+
+        with mock.patch.object(cutout, "_remove", crash):
+            res = self.upload()
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.json()["bg_status"], "failed")
+
+    def test_remove_background_endpoint_for_old_items(self):
+        with override_settings(BG_REMOVAL=False):
+            item_id = self.upload().json()["id"]
+        with mock.patch.object(cutout, "_remove", fake_remove):
+            res = self.client.post(f"/api/items/{item_id}/remove-background/")
+        self.assertEqual(res.json()["bg_status"], "done")
+
+    def test_tagging_sees_cutout_on_white(self):
+        seen = {}
+
+        def capture(image, mime):
+            seen["img"] = Image.open(BytesIO(image))
+            return json.dumps(KURTA_TAGS)
+
+        with override_settings(AI_PROVIDER="gemini", GEMINI_API_KEY="k"), mock.patch.object(
+            cutout, "_remove", fake_remove
+        ), mock.patch.dict(tagging.PROVIDERS, {"gemini": capture}):
+            self.upload()
+        # transparent corners become white (allowing for JPEG rounding)
+        self.assertTrue(all(c >= 248 for c in seen["img"].getpixel((0, 0))))
+
+    def test_delete_removes_files(self):
+        with mock.patch.object(cutout, "_remove", fake_remove):
+            item_id = self.upload().json()["id"]
+        item = Item.objects.get(pk=item_id)
+        paths = [item.image.path, item.cutout.path]
+        self.client.delete(f"/api/items/{item_id}/")
+        import os
+
+        self.assertFalse(any(os.path.exists(p) for p in paths))

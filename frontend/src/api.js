@@ -35,6 +35,24 @@ export async function deleteItem(id) {
   return handle(await fetch(`${BASE}/items/${id}/`, { method: "DELETE" }));
 }
 
+export async function removeBackground(id) {
+  return handle(await fetch(`${BASE}/items/${id}/remove-background/`, { method: "POST" }));
+}
+
+export async function setShowOriginal(id, showOriginal) {
+  return handle(
+    await fetch(`${BASE}/items/${id}/`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ show_original: showOriginal }),
+    })
+  );
+}
+
+export async function retagItem(id) {
+  return handle(await fetch(`${BASE}/items/${id}/retag/`, { method: "POST" }));
+}
+
 export async function markWorn(id) {
   return handle(await fetch(`${BASE}/items/${id}/wore/`, { method: "POST" }));
 }

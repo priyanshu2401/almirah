@@ -370,6 +370,42 @@ input {
   object-fit: cover;
 }
 
+/* Cut-outs float on a clean, softly lit backdrop instead of being cropped to fill */
+.photo.is-cutout {
+  background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #f4f6f4 55%, #e2e8e4 100%);
+}
+
+.photo.is-cutout img {
+  object-fit: contain;
+  padding: 12px 12px 30px;
+  filter: drop-shadow(0 6px 8px rgba(31, 46, 41, 0.22));
+}
+
+.photo-switch {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 9px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(28, 38, 35, 0.72);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.88;
+}
+
+.photo-switch:hover,
+.photo-switch:focus-visible {
+  opacity: 1;
+  background: var(--steel-deep);
+}
+
+.photo-switch:disabled {
+  cursor: wait;
+}
+
 /* Rubber-stamp mark for things worn today */
 .stamp {
   position: absolute;
@@ -446,8 +482,35 @@ input {
   color: #5b4a2a;
 }
 
+.tag-colors {
+  font-size: 0.84rem;
+  color: #5b4a2a;
+}
+
 .tag-kind {
   font-style: italic;
+}
+
+.tag-problem {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--rani-deep);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--rani-deep);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .garment-actions {

@@ -9,6 +9,8 @@ class ItemSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "image",
+            "show_original",
+            "bg_status",
             "name",
             "category",
             "subcategory",
@@ -27,6 +29,7 @@ class ItemSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = [
+            "bg_status",
             "tags",
             "ai_status",
             "ai_error",
@@ -38,9 +41,13 @@ class ItemSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        # Relative URL ("/media/items/x.jpg") so photos load through whichever
+        # Relative URLs ("/media/items/x.jpg") so photos load through whichever
         # address the app is opened on (Vite proxy in dev, same domain in production).
-        data["image"] = instance.image.url if instance.image else None
+        # "image" is the photo to display; the other two let the app offer a switch.
+        display = instance.display_image
+        data["image"] = display.url if display else None
+        data["original_image"] = instance.image.url if instance.image else None
+        data["cutout_image"] = instance.cutout.url if instance.cutout else None
         return data
 
     def validate_formality(self, value):

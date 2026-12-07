@@ -69,9 +69,9 @@ export default function AddSheet({ open, onClose, onAdded }) {
     setSaving(true);
     setError("");
     try {
-      await createItem({ image, name, category, style });
+      const item = await createItem({ image, name, category, style });
       reset();
-      onAdded?.();
+      onAdded?.(item);
     } catch (err) {
       setError(`Couldn't add this item: ${err.message}`);
     } finally {
@@ -150,7 +150,10 @@ export default function AddSheet({ open, onClose, onAdded }) {
         <Choice label="Type" options={CATEGORIES} value={category} onSelect={setCategory} />
         <Choice label="Style" options={STYLES} value={style} onSelect={setStyle} />
 
-        <p className="hint">Type and style are optional. Soon Almirah will fill them in from the photo.</p>
+        <p className="hint">
+          Leave anything blank and Almirah fills it in from the photo: name, type, style, colours
+          and fabric.
+        </p>
 
         {error && (
           <p className="error" role="alert">
@@ -159,7 +162,7 @@ export default function AddSheet({ open, onClose, onAdded }) {
         )}
 
         <button type="submit" className="primary block" disabled={!image || saving}>
-          {saving ? "Adding…" : "Add to almirah"}
+          {saving ? "Cleaning up and reading your photo…" : "Add to almirah"}
         </button>
       </form>
     </div>

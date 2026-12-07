@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { deleteItem, markWorn } from "../api.js";
+import { deleteItem, markWorn, removeBackground, retagItem, setShowOriginal } from "../api.js";
 
 const TYPE_NAME = {
   top: "top",
@@ -20,7 +20,7 @@ function today() {
 
 function kindLine(item) {
   const style = STYLE_NAME[item.style];
-  const type = TYPE_NAME[item.category];
+  const type = item.subcategory || TYPE_NAME[item.category];
   if (style && type) return `${style} ${type}`;
   if (style) return style;
   if (type) return type.charAt(0).toUpperCase() + type.slice(1);
@@ -42,11 +42,42 @@ function lastWornLine(item) {
   return `Last on ${date}`;
 }
 
+function colorsLine(item) {
+  if (!item.colors?.length) return null;
+  const list = item.colors.join(", ");
+  return list.charAt(0).toUpperCase() + list.slice(1);
+}
+
+const AI_PROBLEM = {
+  failed: "Couldn't read this photo",
+  not_clothing: "No clothing found in photo",
+};
+
 function Garment({ item, onChange, onToast }) {
   const [busy, setBusy] = useState(false);
+  const [tagging, setTagging] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [justWorn, setJustWorn] = useState(false);
+  const showingCutout = Boolean(item.cutout_image && !item.show_original);
   const wornToday = item.last_worn === today();
-  const name = item.name || item.subcategory || kindLine(item);
+  const tagged = Boolean(item.category || item.style || item.subcategory);
+  const name = item.name || item.subcategory || (tagged ? kindLine(item) : "New item");
+  const aiProblem = AI_PROBLEM[item.ai_status];
+
+  async function retag() {
+    setTagging(true);
+    try {
+      const updated = await retagItem(item.id);
+      onToast?.(
+        updated.ai_status === "done"
+          ? `Tagged ${updated.name || "your item"}`
+          : "Still couldn't read the photo. Try a brighter photo on a plain background."
+      );
+      onChange?.();
+    } finally {
+      setTagging(false);
+    }
+  }
 
   async function wore() {
     setBusy(true);
@@ -60,6 +91,37 @@ function Garment({ item, onChange, onToast }) {
     }
   }
 
+  async function photoAction() {
+    setPhotoBusy(true);
+    try {
+      if (!item.cutout_image) {
+        const updated = await removeBackground(item.id);
+        onToast?.(
+          updated.bg_status === "done"
+            ? "Background removed"
+            : "Couldn't separate this one from its background. Try a photo on a plain surface."
+        );
+      } else {
+        await setShowOriginal(item.id, !item.show_original);
+      }
+      onChange?.();
+    } catch (err) {
+      onToast?.(`Couldn't update the photo: ${err.message}`);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  const photoLabel = photoBusy
+    ? item.cutout_image
+      ? "Switching…"
+      : "Removing…"
+    : !item.cutout_image
+      ? "Remove background"
+      : showingCutout
+        ? "Show original"
+        : "Show cut-out";
+
   async function remove() {
     if (!window.confirm(`Take "${name}" out of your almirah? This can't be undone.`)) return;
     await deleteItem(item.id);
@@ -69,8 +131,11 @@ function Garment({ item, onChange, onToast }) {
 
   return (
     <li className="garment">
-      <div className="photo">
+      <div className={`photo ${showingCutout ? "is-cutout" : ""}`}>
         <img src={item.image} alt={name} loading="lazy" />
+        <button type="button" className="photo-switch" onClick={photoAction} disabled={photoBusy}>
+          {photoLabel}
+        </button>
         {wornToday && (
           <span className={`stamp ${justWorn ? "stamp-in" : ""}`}>Worn today</span>
         )}
@@ -80,8 +145,17 @@ function Garment({ item, onChange, onToast }) {
         <span className="tag-hole" aria-hidden="true" />
         <strong className="tag-name">{name}</strong>
         <span className="tag-kind">{kindLine(item)}</span>
+        {colorsLine(item) && <span className="tag-colors">{colorsLine(item)}</span>}
         <span className="tag-worn">{wornLine(item)}</span>
         {lastWornLine(item) && <span className="tag-last">{lastWornLine(item)}</span>}
+        {aiProblem && (
+          <span className="tag-problem">
+            {aiProblem}.{" "}
+            <button type="button" className="link" onClick={retag} disabled={tagging}>
+              {tagging ? "Reading…" : "Tag with AI"}
+            </button>
+          </span>
+        )}
       </div>
 
       <div className="garment-actions">

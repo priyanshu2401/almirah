@@ -80,6 +80,12 @@ def prepare_image(file_obj) -> tuple[bytes, str]:
         file_obj.seek(0)
         img = Image.open(file_obj)
         img = ImageOps.exif_transpose(img)  # phone photos store rotation in EXIF
+        if img.mode in ("RGBA", "LA", "P"):
+            # Cut-outs are transparent: put them on white so the model sees a clean garment.
+            img = img.convert("RGBA")
+            white = Image.new("RGBA", img.size, (255, 255, 255, 255))
+            white.alpha_composite(img)
+            img = white
         img = img.convert("RGB")
         img.thumbnail((MAX_SIDE, MAX_SIDE))
         out = io.BytesIO()
